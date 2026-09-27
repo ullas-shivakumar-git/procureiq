@@ -1,0 +1,46 @@
+# Default: app with in-memory H2.
+#   docker compose up --build
+#
+# With Postgres:
+#   SPRING_PROFILES_ACTIVE=postgres docker compose --profile postgres up --build
+#
+# With an LLM (put these in a .env file next to this one):
+#   PROCUREIQ_LLM_PROVIDER=anthropic
+#   PROCUREIQ_LLM_API_KEY=sk-ant-...
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/procureiq
+      SPRING_DATASOURCE_USERNAME: procureiq
+      SPRING_DATASOURCE_PASSWORD: procureiq
+      PROCUREIQ_LLM_PROVIDER: ${PROCUREIQ_LLM_PROVIDER:-none}
+      PROCUREIQ_LLM_API_KEY: ${PROCUREIQ_LLM_API_KEY:-}
+      PROCUREIQ_LLM_MODEL: ${PROCUREIQ_LLM_MODEL:-}
+      PROCUREIQ_LLM_BASE_URL: ${PROCUREIQ_LLM_BASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: procureiq
+      POSTGRES_USER: procureiq
+      POSTGRES_PASSWORD: procureiq
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U procureiq"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  pgdata:

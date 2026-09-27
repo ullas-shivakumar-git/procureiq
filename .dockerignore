@@ -1,0 +1,8 @@
+**/node_modules
+**/target
+backend/src/main/resources/static
+.git
+.idea
+.vscode
+*.log
+.env
