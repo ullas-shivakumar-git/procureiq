@@ -36,6 +36,10 @@ public class RuleBasedIntakeExtractor {
             "(?:₹|rs\\.?|inr)?\\s*(\\d[\\d,]*(?:\\.\\d+)?)\\s*(crores?|cr|lakhs?|lacs?|thousand|k|l)\\b");
     private static final Pattern MONEY_WITH_SYMBOL = Pattern.compile(
             "(?:₹|\\brs\\.?|\\binr)\\s*(\\d[\\d,]*(?:\\.\\d+)?)");
+    /** "at 60 each", "12,000 per unit": no currency marker, but "each"/"per unit" makes it a price. */
+    private static final Pattern BARE_PER_UNIT = Pattern.compile(
+            "(?:\\bat\\s+|@\\s*)?\\b(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?=(?:each|apiece|a piece)\\b"
+                    + "|per\\s+(?:unit|piece|pc|item|seat|licen[cs]e|month|person)\\b|/\\s*(?:unit|piece|pc|each|seat|month)\\b)");
     private static final Pattern PER_UNIT_SUFFIX = Pattern.compile(
             "^\\s*(?:each|apiece|a piece|per\\s+\\w+|/\\s*\\w+)");
 
@@ -162,6 +166,13 @@ public class RuleBasedIntakeExtractor {
                 amount = parseNumber(m.group(1));
                 start = m.start();
                 end = m.end();
+            } else {
+                m = BARE_PER_UNIT.matcher(lower);
+                if (m.find()) {
+                    amount = parseNumber(m.group(1));
+                    start = m.start();
+                    end = m.end();
+                }
             }
         }
         if (amount == null) {

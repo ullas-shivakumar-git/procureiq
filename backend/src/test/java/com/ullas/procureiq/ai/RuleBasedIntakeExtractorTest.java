@@ -111,6 +111,25 @@ class RuleBasedIntakeExtractorTest {
     }
 
     @Test
+    void barePriceWithEachIsAUnitPrice() {
+        ExtractedIntake r = extractor.extract("20 whiteboard markers for the Chennai office next week at 60 each");
+        assertThat(r.quantity()).isEqualTo(20);
+        assertThat(r.itemDescription()).isEqualTo("whiteboard markers");
+        assertThat(r.unitPrice()).isEqualByComparingTo("60");
+        assertThat(r.totalBudget()).isNull();
+
+        ExtractedIntake noSymbol = extractor.extract("40 office chairs in Pune within 3 weeks, around 12,000 per unit");
+        assertThat(noSymbol.quantity()).isEqualTo(40);
+        assertThat(noSymbol.unitPrice()).isEqualByComparingTo("12000");
+    }
+
+    @Test
+    void quantityIsStillFoundWhenALaterNumberSaysEach() {
+        ExtractedIntake r = extractor.extract("need 5 monitors, 2 each for the Pune desks");
+        assertThat(r.quantity()).isEqualTo(5);
+    }
+
+    @Test
     void gibberishYieldsAllMissing() {
         ExtractedIntake r = extractor.extract("hello there");
         assertThat(r.missingFields())
