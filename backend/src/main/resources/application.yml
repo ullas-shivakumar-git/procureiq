@@ -29,14 +29,17 @@ springdoc:
 
 procureiq:
   llm:
-    # none | anthropic | openai  (openai = any OpenAI-compatible endpoint, including Azure OpenAI)
-    provider: ${PROCUREIQ_LLM_PROVIDER:none}
+    # none   -> rule-based parser only
+    # ollama -> free local model via Ollama (no key). Default model qwen2.5:3b at http://localhost:11434/v1
+    # openai -> any hosted OpenAI-compatible API (OpenAI, Azure OpenAI, Groq, OpenRouter); needs api-key
+    provider: ${PROCUREIQ_LLM_PROVIDER:ollama}
     api-key: ${PROCUREIQ_LLM_API_KEY:}
-    # defaults per provider: anthropic -> claude-opus-5, openai -> gpt-4o-mini
     model: ${PROCUREIQ_LLM_MODEL:}
     base-url: ${PROCUREIQ_LLM_BASE_URL:}
-    timeout: 10s
-    max-tokens: 2000
+    # a 3B model on CPU answers in ~5-15s; hosted APIs in ~1s
+    timeout: ${PROCUREIQ_LLM_TIMEOUT:30s}
+    max-tokens: 400
+    json-mode: true
   policy:
     auto-limit: 100000      # below 1 lakh -> AUTO
     manager-limit: 1000000  # up to 10 lakh -> MANAGER, above -> FINANCE

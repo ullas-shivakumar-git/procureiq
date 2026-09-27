@@ -10,7 +10,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * cache -> LLM -> validate -> fallback to rules.
+ * cache -> LLM -> validate -> reconcile with rules (or fall back to rules entirely).
  *
  * <p>The cache key includes today's date because relative phrases ("next week") resolve differently
  * tomorrow. Rule results are only cached when no LLM is configured, so a transient LLM failure
@@ -21,8 +21,9 @@ public class IntakeExtractionService {
 
     private static final Logger log = LoggerFactory.getLogger(IntakeExtractionService.class);
 
+    /** @param ruleCorrections fields where the rule parser overrode a validated LLM value (see IntakeReconciler) */
     public record Stats(String provider, String model, boolean llmEnabled, long llmCalls, long llmSuccesses,
-                        long fallbacks, LruCache.Stats cache) {
+                        long fallbacks, long ruleCorrections, LruCache.Stats cache) {
     }
 
     private final LlmIntakeExtractor llmExtractor;
@@ -34,6 +35,7 @@ public class IntakeExtractionService {
     private final AtomicLong llmCalls = new AtomicLong();
     private final AtomicLong llmSuccesses = new AtomicLong();
     private final AtomicLong fallbacks = new AtomicLong();
+    private final AtomicLong corrections = new AtomicLong();
 
     public IntakeExtractionService(LlmIntakeExtractor llmExtractor, RuleBasedIntakeExtractor rules,
                                    LruCache<String, ExtractedIntake> cache, LlmClient llm, Clock clock) {
@@ -62,10 +64,15 @@ public class IntakeExtractionService {
         if (llmExtractor.enabled()) {
             llmCalls.incrementAndGet();
             try {
-                ExtractedIntake result = llmExtractor.extract(text);
+                ExtractedIntake fromLlm = llmExtractor.extract(text);
+                IntakeReconciler.Result merged = IntakeReconciler.reconcile(fromLlm, rules.extract(text));
+                if (!merged.overrides().isEmpty()) {
+                    corrections.addAndGet(merged.overrides().size());
+                    log.info("Rules corrected the LLM on {}", merged.overrides());
+                }
                 llmSuccesses.incrementAndGet();
-                cache.put(key, result);
-                return result;
+                cache.put(key, merged.intake());
+                return merged.intake();
             } catch (LlmException | IntakeValidationException e) {
                 fallbacks.incrementAndGet();
                 log.warn("LLM extraction failed, falling back to rules: {}", e.getMessage());
@@ -91,6 +98,6 @@ public class IntakeExtractionService {
 
     public Stats stats() {
         return new Stats(llm.provider(), llm.model(), llm.enabled(), llmCalls.get(), llmSuccesses.get(),
-                fallbacks.get(), cache.stats());
+                fallbacks.get(), corrections.get(), cache.stats());
     }
 }

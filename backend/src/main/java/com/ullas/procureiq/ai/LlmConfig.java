@@ -16,17 +16,22 @@ public class LlmConfig {
     @Bean
     public LlmClient llmClient(ProcureIqProperties props) {
         ProcureIqProperties.Llm llm = props.llm();
+        String provider = llm.provider().toLowerCase(Locale.ROOT);
+        if (!provider.equals("none") && !provider.equals("ollama") && !provider.equals("openai")) {
+            throw new IllegalArgumentException(
+                    "Unknown procureiq.llm.provider '" + llm.provider() + "' (expected none|ollama|openai)");
+        }
         if (!llm.enabled()) {
-            log.info("LLM provider: none (rule-based extraction only)");
+            if (provider.equals("openai")) {
+                log.warn("procureiq.llm.provider=openai but no API key is set; using the rule-based parser only");
+            } else {
+                log.info("LLM provider: none (rule-based extraction only)");
+            }
             return new NoopLlmClient();
         }
-        LlmClient client = switch (llm.provider().toLowerCase(Locale.ROOT)) {
-            case "anthropic" -> new AnthropicLlmClient(llm);
-            case "openai", "azure" -> new OpenAiCompatibleLlmClient(llm);
-            default -> throw new IllegalArgumentException(
-                    "Unknown procureiq.llm.provider '" + llm.provider() + "' (expected none|anthropic|openai)");
-        };
-        log.info("LLM provider: {} model: {}", client.provider(), client.model());
+        OpenAiCompatibleLlmClient client = new OpenAiCompatibleLlmClient(llm);
+        log.info("LLM provider: {} model: {} url: {} timeout: {}", client.provider(), client.model(), client.url(),
+                llm.timeout());
         return client;
     }
 

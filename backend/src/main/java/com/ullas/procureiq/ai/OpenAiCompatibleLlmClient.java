@@ -8,29 +8,41 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.net.http.HttpClient;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Any OpenAI-style /chat/completions endpoint: OpenAI itself, Azure OpenAI (which Zycus uses), or
- * a local gateway. For Azure set base-url to the deployment URL including ?api-version=...; the
- * key is then sent in the "api-key" header instead of a bearer token.
+ * Any OpenAI-style /chat/completions endpoint. One client covers:
+ * <ul>
+ *   <li>Ollama (provider=ollama): a free model running locally, no API key</li>
+ *   <li>OpenAI, Groq, OpenRouter and similar hosted APIs (provider=openai + key)</li>
+ *   <li>Azure OpenAI, which Zycus uses: base-url is the deployment URL with ?api-version=..., and the key
+ *       goes in the "api-key" header instead of a bearer token</li>
+ * </ul>
  */
 public class OpenAiCompatibleLlmClient implements LlmClient {
 
-    public static final String DEFAULT_MODEL = "gpt-4o-mini";
-    private static final String DEFAULT_BASE_URL = "https://api.openai.com/v1";
+    public static final String OPENAI_BASE_URL = "https://api.openai.com/v1";
+    public static final String OPENAI_DEFAULT_MODEL = "gpt-4o-mini";
+    public static final String OLLAMA_BASE_URL = "http://localhost:11434/v1";
+    public static final String OLLAMA_DEFAULT_MODEL = "qwen2.5:3b";
 
     private final RestClient http;
+    private final String provider;
     private final String url;
     private final String model;
     private final int maxTokens;
+    private final boolean jsonMode;
 
     public OpenAiCompatibleLlmClient(ProcureIqProperties.Llm config) {
-        String base = config.baseUrl() == null || config.baseUrl().isBlank() ? DEFAULT_BASE_URL : config.baseUrl();
+        boolean ollama = config.isOllama();
+        this.provider = ollama ? "ollama" : "openai";
+        String base = notBlank(config.baseUrl()) ? config.baseUrl() : ollama ? OLLAMA_BASE_URL : OPENAI_BASE_URL;
         this.url = chatCompletionsUrl(base);
-        this.model = config.model() == null || config.model().isBlank() ? DEFAULT_MODEL : config.model();
+        this.model = notBlank(config.model()) ? config.model() : ollama ? OLLAMA_DEFAULT_MODEL : OPENAI_DEFAULT_MODEL;
         this.maxTokens = config.maxTokens();
+        this.jsonMode = config.jsonMode();
 
         HttpClient jdk = HttpClient.newBuilder().connectTimeout(config.timeout()).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(jdk);
@@ -40,6 +52,9 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         this.http = RestClient.builder()
                 .requestFactory(factory)
                 .defaultHeaders(h -> {
+                    if (!config.hasKey()) {
+                        return; // local Ollama
+                    }
                     if (azure) {
                         h.set("api-key", config.apiKey());
                     } else {
@@ -47,6 +62,10 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
                     }
                 })
                 .build();
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 
     /** Appends /chat/completions before any query string (Azure's ?api-version=...). */
@@ -60,9 +79,13 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         return path + "/chat/completions" + query;
     }
 
+    String url() {
+        return url;
+    }
+
     @Override
     public String provider() {
-        return "openai";
+        return provider;
     }
 
     @Override
@@ -77,13 +100,16 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
 
     @Override
     public String complete(String systemPrompt, String userMessage) {
-        Map<String, Object> body = Map.of(
-                "model", model,
-                "temperature", 0,
-                "max_tokens", maxTokens,
-                "messages", List.of(
-                        Map.of("role", "system", "content", systemPrompt),
-                        Map.of("role", "user", "content", userMessage)));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("temperature", 0);
+        body.put("max_tokens", maxTokens);
+        if (jsonMode) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
+        body.put("messages", List.of(
+                Map.of("role", "system", "content", systemPrompt),
+                Map.of("role", "user", "content", userMessage)));
         try {
             JsonNode response = http.post()
                     .uri(url)
@@ -104,7 +130,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             }
             return text;
         } catch (RestClientException e) {
-            throw new LlmException("OpenAI-compatible call failed: " + e.getMessage(), e);
+            throw new LlmException(provider + " call failed: " + e.getMessage(), e);
         }
     }
 }

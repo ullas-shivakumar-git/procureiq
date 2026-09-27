@@ -6,19 +6,20 @@ A small version of Zycus's **Merlin Intake**. A requester writes what they need 
 
 ProcureIQ then:
 
-1. **Parses the text.** An LLM (Anthropic or an OpenAI/Azure-compatible model) turns the text into a structured request. The output is **validated**, and a deterministic rule-based parser takes over when no LLM is configured or the LLM output fails validation.
+1. **Parses the text.** A **free local LLM** (`qwen2.5:3b` via Ollama; no API key, no cost) turns the text into a structured request. The same client also works with any OpenAI-compatible API (OpenAI, Azure OpenAI, Groq, OpenRouter). The output is **validated**, then **cross-checked** against a deterministic rule parser, which owns the tokens it can parse exactly (money, dates, cities). If the LLM is down or its output fails validation, the rule parser takes over completely.
 2. **Applies approval policy.** Policy is deterministic Java: below ₹1L is **AUTO**, ₹1L–₹10L goes to a **MANAGER**, above ₹10L goes to **FINANCE**.
 3. **Ranks suppliers.** It returns the top 3 with a reason for every point, and can fetch **live quotes in parallel** with a deadline.
 4. **Flags risks:** price above market, late-delivery risk, non-preferred supplier, missing budget.
 5. **Runs an approval workflow.** The state machine uses **optimistic locking** (`@Version`, stale actions return 409), an **audit trail** written in the same transaction, and **idempotent** creates.
 6. **Exposes the same service layer to AI agents** through an **MCP endpoint** (`POST /mcp`, JSON-RPC 2.0) and an OpenAPI description.
 
-It runs with **no API key and no internet**. The UI shows a `RULES` badge for the fallback parser and an `LLM` badge when the model parsed the request.
+It runs with **no API key and no internet**. The UI shows an `LLM` badge when the model parsed the request and a `RULES` badge when the fallback parser did.
 
 ```
 React (Vite)  ──REST──►  Spring Boot 3.3 / Java 21  ──JPA──►  H2 (default) / Postgres (profile)
                               │
-                              ├─ IntakeExtractionService ──► LlmClient (Anthropic SDK | OpenAI/Azure-compatible)
+                              ├─ IntakeExtractionService ──► LlmClient (OpenAI-compatible: Ollama | OpenAI | Azure | Groq)
+                              │        ├─ IntakeReconciler (rules own money/dates/cities; LLM owns item/quantity)
                               │        └─ RuleBasedIntakeExtractor (fallback) + LruCache
                               ├─ SupplierRecommender + QuoteService (ExecutorService + CompletableFuture fan-out)
                               ├─ PolicyEngine (deterministic rules)
@@ -34,6 +35,7 @@ React (Vite)  ──REST──►  Spring Boot 3.3 / Java 21  ──JPA──►
 - JDK 21. `JAVA_HOME` must point to it.
 - Node 18+, needed only to rebuild the UI.
 - Maven isn't needed; the project ships `./mvnw`.
+- For the LLM: [Ollama](https://ollama.com) and `ollama pull qwen2.5:3b` (1.9 GB, free). Without it, the app still works on the rule parser.
 
 ### One command (UI + API on :8080)
 
@@ -57,28 +59,47 @@ cd frontend && npm run dev                          # http://localhost:5173, pro
 ```
 
 ### Docker
+The container uses the host's Ollama through `host.docker.internal`.
 ```bash
 docker compose up --build                                                   # H2
 SPRING_PROFILES_ACTIVE=postgres docker compose --profile postgres up --build # Postgres 16
+docker compose down                                                         # stop (add -v to drop Postgres data)
 ```
 
-### Turn on the LLM
-Set environment variables before starting (or put them in `.env` for Docker):
+### LLM settings
+The default is **`ollama`**, a free local model with no key. Override it with environment variables, or put them in `.env` for Docker:
 
 | Variable | Values |
 |---|---|
-| `PROCUREIQ_LLM_PROVIDER` | `none` (default), `anthropic`, `openai` |
-| `PROCUREIQ_LLM_API_KEY` | API key. With no key, the app falls back to `none`. |
-| `PROCUREIQ_LLM_MODEL` | Optional. Defaults: `claude-opus-5` (anthropic), `gpt-4o-mini` (openai) |
-| `PROCUREIQ_LLM_BASE_URL` | Optional. For **Azure OpenAI**, use the deployment URL including `?api-version=...`; the key is then sent as the `api-key` header. |
+| `PROCUREIQ_LLM_PROVIDER` | `ollama` (default, free, local), `openai` (any hosted OpenAI-compatible API, needs a key), `none` (rules only) |
+| `PROCUREIQ_LLM_MODEL` | Default for Ollama: `qwen2.5:3b`. Any pulled model works, e.g. `llama3.1` (slower on CPU). |
+| `PROCUREIQ_LLM_BASE_URL` | Default for Ollama: `http://localhost:11434/v1`. Groq: `https://api.groq.com/openai/v1`. For **Azure OpenAI**, the deployment URL including `?api-version=...`; the key is then sent as the `api-key` header. |
+| `PROCUREIQ_LLM_API_KEY` | Only for `openai` |
+| `PROCUREIQ_LLM_TIMEOUT` | Default `30s`. A 3B model on CPU answers in ~5–10 s. |
 
+**On demo day,** set `OLLAMA_KEEP_ALIVE=1h` in Ollama's environment and restart Ollama. By default it unloads the model after 5 idle minutes, and the next request then pays a ~20–30 s cold load. The app warms the model up at startup and retries if that first load times out.
+
+### Measure extraction quality
+With the app running:
 ```bash
-PROCUREIQ_LLM_PROVIDER=anthropic PROCUREIQ_LLM_API_KEY=sk-ant-... ./mvnw spring-boot:run
+python scripts/eval_extraction.py            # current provider (LLM + rules cross-check)
+python scripts/eval_extraction.py --rules    # rule parser only
+python scripts/smoke_test.py                 # 23 end-to-end API/MCP checks, including a 6-way approval race
 ```
+
+Measured on this laptop (CPU only, 13 labelled sentences; see `docs/AI_LOG.md`):
+
+| Extractor | Fields correct | Median latency |
+|---|---|---|
+| Rules only | 53/55 (96%): misses "twenty five" and "ergonomic seating" | ~25 ms |
+| qwen2.5:3b alone (first run, before the cross-check) | 38/44 (86%): date arithmetic, crore conversion, categories | ~6 s |
+| **qwen2.5:3b + rules cross-check** | **55/55 (100%)** | ~6 s |
+
+The set is small and I wrote it myself, so treat it as a regression check, not a benchmark.
 
 ### Tests
 ```bash
-cd backend && ./mvnw test      # 77 tests: unit + Spring Boot integration (H2)
+cd backend && ./mvnw test      # 85 tests: unit + Spring Boot integration (H2). Tests pin provider=none, so no model is needed.
 ```
 
 ---
@@ -125,7 +146,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
    - Click **Live quotes**: quotes come back in parallel and slow suppliers are dropped at 800 ms.
    - Submit. The drawer shows the audit trail.
    - Then click **Markers · auto** and submit. It is auto-approved by the policy engine, with the reason recorded in the audit trail.
-3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. "The LLM is an input parser, not the decision maker. Its output is validated against the schema, the enum and the date, and it can't invent a budget."
+3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured a free 3B model at 86% alone and 100% with the cross-check on my eval set."
 4. **Concurrency (45s).** Open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
 5. **Agent-facing (60s).** From Claude Code, call `create_purchase_request` over MCP, click **Refresh**, and the request appears on the board. "Same service layer, AI-consumable API. This is what I did at Visa with the remediation MCP server."
 6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and `docs/AI_LOG.md`.
@@ -135,7 +156,12 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 ## Design decisions (and the questions they answer)
 
 - **Validating LLM output.** The system prompt carries the JSON schema, today's date (so "by 15 Oct" resolves), the category enum, and "null for unknown, never invent a budget", plus 2 few-shot examples. Then Java validates the result: parseable JSON, category in the enum, quantity between 1 and 100000, a date not in the past, and positive money. A budget with no digit anywhere in the text counts as invented and is rejected. Any failure falls back to the rules parser.
-- **Sampling.** Current Claude models don't accept `temperature`, so the Anthropic client uses `effort: low` and a strict prompt. The OpenAI-compatible client uses `temperature: 0`. `max_tokens` leaves room for the model's thinking. A refusal or truncation counts as a failure and falls back to rules.
+- **Sampling.** The client sends `temperature: 0`, `max_tokens: 400` and `response_format: json_object`, so the server constrains the output to valid JSON. A truncated answer (`finish_reason: length`), an HTTP error or a timeout counts as a failure and falls back to rules.
+- **Rules cross-check (measured, not assumed).** The eval showed a free 3B model gets the language right but slips on arithmetic. It turned "within 3 weeks" into the wrong date, "1.2 crore" into 12 lakh, and "Gurugram" into "Bangalore", copied from a few-shot example. `IntakeReconciler` therefore splits ownership:
+  - **Rules win** for tokens a regex parses exactly: money, dates, known cities, and keyword categories.
+  - **The LLM wins** for item description and quantity ("twenty five", "30 of them"), and fills every gap.
+
+  Each override is logged and counted (`ruleCorrections` in analytics). The design uses the LLM for the long tail and deterministic code for what must be exact.
 - **Business rules are never delegated to the LLM.** Approval level, supplier choice and risk flags are pure functions of validated inputs, which keeps them testable and auditable.
 - **Cache.** `LruCache` is a HashMap plus a doubly linked list guarded by one `ReentrantLock`, with atomic hit/miss counters. A `get` mutates recency, so a read lock wouldn't be enough. The key includes today's date, because "next week" means something different tomorrow. Rule results are only cached when no LLM is configured, so a transient LLM outage doesn't pin the weaker answer.
 - **Optimistic over pessimistic locking.** Approvals happen at human speed with low contention, and nothing should hold DB locks while a person thinks. `expectedVersion` gives a fast 409. `@Version` catches the true race, where two commits pass the check at the same moment. A test runs 6 concurrent approvals and exactly one wins.

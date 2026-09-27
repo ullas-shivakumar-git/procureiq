@@ -30,7 +30,7 @@ class IntakeExtractionServiceTest {
     void setUp() {
         llm = mock(LlmClient.class);
         when(llm.enabled()).thenReturn(true);
-        when(llm.provider()).thenReturn("anthropic");
+        when(llm.provider()).thenReturn("ollama");
         LlmIntakeExtractor llmExtractor = new LlmIntakeExtractor(llm, new ObjectMapper(), CLOCK);
         service = new IntakeExtractionService(llmExtractor, new RuleBasedIntakeExtractor(CLOCK),
                 new LruCache<>(10), llm, CLOCK);

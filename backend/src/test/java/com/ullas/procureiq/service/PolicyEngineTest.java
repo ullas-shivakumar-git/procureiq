@@ -20,7 +20,7 @@ class PolicyEngineTest {
     static final LocalDate TODAY = LocalDate.of(2026, 9, 27);
 
     static final ProcureIqProperties PROPS = new ProcureIqProperties(
-            new ProcureIqProperties.Llm("none", null, null, null, Duration.ofSeconds(10), 2000),
+            new ProcureIqProperties.Llm("none", null, null, null, Duration.ofSeconds(10), 400, true),
             new ProcureIqProperties.Policy(new BigDecimal("100000"), new BigDecimal("1000000"), new BigDecimal("1.2")),
             new ProcureIqProperties.Cache(200),
             new ProcureIqProperties.Quotes(Duration.ofMillis(800), 8));

@@ -21,7 +21,9 @@ export default function AnalyticsCard({ data }) {
         <Tile
           label="LLM"
           value={ex.llmEnabled ? ex.provider : 'off'}
-          hint={ex.llmEnabled ? `${ex.model} · ${ex.llmSuccesses}/${ex.llmCalls} ok · ${ex.fallbacks} fell back to rules` : 'Rule-based parser only'}
+          hint={ex.llmEnabled
+            ? `${ex.model} · ${ex.llmSuccesses}/${ex.llmCalls} ok · ${ex.fallbacks} fell back · ${ex.ruleCorrections} rule fixes`
+            : 'Rule-based parser only'}
         />
       </div>
 

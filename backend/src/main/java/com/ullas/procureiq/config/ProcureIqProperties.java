@@ -14,9 +14,12 @@ public record ProcureIqProperties(
         @DefaultValue Quotes quotes) {
 
     /**
-     * @param provider  none | anthropic | openai (openai = any OpenAI-compatible API, including Azure OpenAI)
-     * @param baseUrl   optional override; required for Azure (the deployment URL)
-     * @param maxTokens output cap. Anthropic's current models think before answering, so this is larger than the JSON itself
+     * @param provider  none | ollama | openai. Both LLM providers speak the OpenAI /chat/completions API:
+     *                  "ollama" is a free local model (no key), "openai" is any hosted OpenAI-compatible
+     *                  endpoint (OpenAI, Azure OpenAI, Groq, OpenRouter...) and needs a key
+     * @param baseUrl   optional override; for Azure, the deployment URL
+     * @param maxTokens output cap; the JSON answer is ~100 tokens
+     * @param jsonMode  send response_format=json_object so the server constrains output to valid JSON
      */
     public record Llm(
             @DefaultValue("none") String provider,
@@ -24,10 +27,20 @@ public record ProcureIqProperties(
             String model,
             String baseUrl,
             @DefaultValue("10s") Duration timeout,
-            @DefaultValue("2000") int maxTokens) {
+            @DefaultValue("400") int maxTokens,
+            @DefaultValue("true") boolean jsonMode) {
 
+        public boolean isOllama() {
+            return "ollama".equalsIgnoreCase(provider);
+        }
+
+        public boolean hasKey() {
+            return apiKey != null && !apiKey.isBlank();
+        }
+
+        /** A local Ollama needs no key; hosted endpoints do. */
         public boolean enabled() {
-            return !"none".equalsIgnoreCase(provider) && apiKey != null && !apiKey.isBlank();
+            return !"none".equalsIgnoreCase(provider) && (isOllama() || hasKey());
         }
     }
 

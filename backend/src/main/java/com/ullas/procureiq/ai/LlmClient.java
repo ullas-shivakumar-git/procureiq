@@ -3,7 +3,7 @@ package com.ullas.procureiq.ai;
 /** Provider-neutral text completion. Implementations must honour the configured timeout. */
 public interface LlmClient {
 
-    /** "none", "anthropic" or "openai"; shown in analytics. */
+    /** "none", "ollama" or "openai"; shown in analytics. */
     String provider();
 
     String model();
