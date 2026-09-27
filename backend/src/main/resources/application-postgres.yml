@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/procureiq}
+    username: ${SPRING_DATASOURCE_USERNAME:procureiq}
+    password: ${SPRING_DATASOURCE_PASSWORD:procureiq}
+  h2:
+    console:
+      enabled: false
