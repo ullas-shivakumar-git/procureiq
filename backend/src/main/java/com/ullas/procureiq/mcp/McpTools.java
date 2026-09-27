@@ -1,0 +1,160 @@
+package com.ullas.procureiq.mcp;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.ullas.procureiq.domain.Category;
+import com.ullas.procureiq.service.PurchaseRequestService;
+import com.ullas.procureiq.service.PurchaseRequestService.CreateCommand;
+import com.ullas.procureiq.service.QuoteService;
+import com.ullas.procureiq.service.SupplierRecommender;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The agent-facing tool surface. Each tool is a thin adapter over the same services the REST API
+ * uses, so the UI and agents get identical validation, policy and audit behaviour.
+ */
+@Component
+public class McpTools {
+
+    /** Thrown for bad tool arguments; reported to the agent as a tool error it can correct. */
+    public static class ToolArgumentException extends RuntimeException {
+        public ToolArgumentException(String message) {
+            super(message);
+        }
+    }
+
+    public record ToolDefinition(String name, String description, Map<String, Object> inputSchema) {
+    }
+
+    private final PurchaseRequestService requests;
+    private final SupplierRecommender recommender;
+    private final QuoteService quotes;
+    private final Clock clock;
+
+    public McpTools(PurchaseRequestService requests, SupplierRecommender recommender, QuoteService quotes, Clock clock) {
+        this.requests = requests;
+        this.recommender = recommender;
+        this.quotes = quotes;
+        this.clock = clock;
+    }
+
+    public List<ToolDefinition> definitions() {
+        return List.of(
+                new ToolDefinition("create_purchase_request",
+                        "Create a purchase request from a free-text description (item, quantity, budget, date, city). "
+                                + "Approval routing and supplier choice are applied by deterministic policy. "
+                                + "Pass the same idempotencyKey when retrying so the request is created once.",
+                        schema(Map.of(
+                                        "text", prop("string", "The request in plain language, e.g. 'Need 25 laptops in Bangalore by 15 Oct, budget 20 lakh'"),
+                                        "requester", prop("string", "Who is asking, e.g. an employee id or name"),
+                                        "idempotencyKey", prop("string", "Optional unique key for safe retries")),
+                                List.of("text", "requester"))),
+                new ToolDefinition("get_request_status",
+                        "Get a purchase request's status, approval level, amounts, risk flags and audit trail.",
+                        schema(Map.of("id", prop("integer", "Purchase request id")), List.of("id"))),
+                new ToolDefinition("list_pending_approvals",
+                        "List purchase requests waiting for approval, oldest first.",
+                        schema(Map.of(), List.of())),
+                new ToolDefinition("recommend_suppliers",
+                        "Rank suppliers for a category with reasons, and fetch live quotes for the quantity.",
+                        schema(Map.of(
+                                        "category", Map.of("type", "string", "enum",
+                                                Arrays.stream(Category.values()).map(Enum::name).toList()),
+                                        "quantity", prop("integer", "Number of units, > 0")),
+                                List.of("category", "quantity"))));
+    }
+
+    /** @return a JSON-serialisable result */
+    public Object call(String name, JsonNode args) {
+        return switch (name) {
+            case "create_purchase_request" -> requests.create(new CreateCommand(
+                    requiredText(args, "text"), requiredText(args, "requester"), null,
+                    optionalText(args, "idempotencyKey"), false));
+            case "get_request_status" -> {
+                long id = requiredLong(args, "id");
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("request", requests.get(id));
+                out.put("audit", requests.audit(id));
+                yield out;
+            }
+            case "list_pending_approvals" -> requests.pending();
+            case "recommend_suppliers" -> {
+                Category category = parseCategory(requiredText(args, "category"));
+                int qty = (int) requiredLong(args, "quantity");
+                if (qty <= 0) {
+                    throw new ToolArgumentException("quantity must be > 0");
+                }
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("ranked", recommender.recommend(category, null, null, LocalDate.now(clock), 5));
+                out.put("quotes", quotes.quotes(category, qty));
+                yield out;
+            }
+            default -> throw new UnknownToolException(name);
+        };
+    }
+
+    public static class UnknownToolException extends RuntimeException {
+        public UnknownToolException(String name) {
+            super("Unknown tool: " + name);
+        }
+    }
+
+    private static Map<String, Object> schema(Map<String, Object> properties, List<String> required) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("type", "object");
+        s.put("properties", properties);
+        s.put("required", required);
+        s.put("additionalProperties", false);
+        return s;
+    }
+
+    private static Map<String, Object> prop(String type, String description) {
+        return Map.of("type", type, "description", description);
+    }
+
+    private static String requiredText(JsonNode args, String field) {
+        String v = optionalText(args, field);
+        if (v == null) {
+            throw new ToolArgumentException("Missing required argument: " + field);
+        }
+        return v;
+    }
+
+    private static String optionalText(JsonNode args, String field) {
+        JsonNode n = args == null ? null : args.get(field);
+        if (n == null || n.isNull()) {
+            return null;
+        }
+        String s = n.asText().strip();
+        return s.isEmpty() ? null : s;
+    }
+
+    private static long requiredLong(JsonNode args, String field) {
+        JsonNode n = args == null ? null : args.get(field);
+        if (n == null || n.isNull()) {
+            throw new ToolArgumentException("Missing required argument: " + field);
+        }
+        if (n.canConvertToLong() && n.isIntegralNumber()) {
+            return n.asLong();
+        }
+        try {
+            return Long.parseLong(n.asText().strip());
+        } catch (NumberFormatException e) {
+            throw new ToolArgumentException(field + " must be an integer");
+        }
+    }
+
+    private static Category parseCategory(String value) {
+        try {
+            return Category.valueOf(value.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ToolArgumentException("category must be one of " + Arrays.toString(Category.values()));
+        }
+    }
+}
