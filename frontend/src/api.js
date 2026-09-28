@@ -8,7 +8,12 @@ export class ApiError extends Error {
   }
 }
 
+// Every API call is logged to the browser console (F12 -> Console, filter "ProcureIQ").
+const TAG = '%c[ProcureIQ]'
+const STYLE = 'color:#4f46e5;font-weight:600'
+
 async function request(method, path, body, headers = {}) {
+  const started = performance.now()
   const res = await fetch(path, {
     method,
     headers: { 'Content-Type': 'application/json', ...headers },
@@ -16,13 +21,22 @@ async function request(method, path, body, headers = {}) {
   })
   const text = await res.text()
   const data = text ? JSON.parse(text) : null
-  if (!res.ok) throw new ApiError(res.status, data)
+  const line = `${method} ${path} -> ${res.status} (${Math.round(performance.now() - started)} ms)`
+  if (!res.ok) {
+    console.warn(TAG, STYLE, line, data?.type ?? '', data?.detail ?? '')
+    throw new ApiError(res.status, data)
+  }
+  console.info(TAG, STYLE, line, headers['Idempotency-Key'] ? `Idempotency-Key ${headers['Idempotency-Key']}` : '')
   return { data, headers: res.headers }
 }
 
 export const api = {
   preview: (text, forceRules) =>
-    request('POST', '/api/intake/preview', { text, forceRules }).then((r) => r.data),
+    request('POST', '/api/intake/preview', { text, forceRules }).then((r) => {
+      const ex = r.data.extraction
+      console.info(TAG, STYLE, `extracted by ${ex.source}`, ex, r.data.policy ? `route ${r.data.policy.approvalLevel}` : 'not actionable')
+      return r.data
+    }),
 
   create: (body, idempotencyKey) =>
     request('POST', '/api/requests', body, { 'Idempotency-Key': idempotencyKey }).then((r) => ({

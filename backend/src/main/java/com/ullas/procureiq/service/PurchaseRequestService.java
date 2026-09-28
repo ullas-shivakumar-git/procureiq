@@ -33,6 +33,8 @@ public class PurchaseRequestService {
 
     public static final String POLICY_ACTOR = "policy-engine";
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PurchaseRequestService.class);
+
     public record CreateCommand(String text, String requester, Long supplierId, String idempotencyKey,
                                 boolean forceRules) {
     }
@@ -97,6 +99,7 @@ public class PurchaseRequestService {
         if (key != null) {
             var existing = findByKey(key);
             if (existing != null) {
+                log.info("Idempotent replay: key {} already created request #{}; returning it", key, existing.id());
                 return new CreateResult(existing, true);
             }
         }
@@ -112,6 +115,7 @@ public class PurchaseRequestService {
             if (key != null) {
                 var winner = findByKey(key);
                 if (winner != null) {
+                    log.info("Idempotency race on key {}: another thread created request #{}; returning it", key, winner.id());
                     return new CreateResult(winner, true);
                 }
             }
@@ -142,12 +146,16 @@ public class PurchaseRequestService {
 
         audits.save(new AuditEvent(request.getId(), null, RequestStatus.PENDING_APPROVAL, requester,
                 "Created from free text (%s extraction). %s".formatted(intake.source(), result.reasons().get(0))));
+        log.info("Created request #{} for {}: {} x {} = {}, route {}, supplier {}, flags {}",
+                request.getId(), requester, request.getQuantity(), item, Inr.format(result.totalAmount()),
+                result.approvalLevel(), supplier == null ? "none" : supplier.getName(), result.riskFlags());
 
         if (result.approvalLevel() == ApprovalLevel.AUTO) {
             RequestStatus from = request.transitionTo(RequestStatus.APPROVED);
             requests.flush();
             audits.save(new AuditEvent(request.getId(), from, RequestStatus.APPROVED, POLICY_ACTOR,
                     result.reasons().get(0)));
+            log.info("Request #{} auto-approved by {}: {}", request.getId(), POLICY_ACTOR, result.reasons().get(0));
         }
         return PurchaseRequestView.from(request);
     }
@@ -204,13 +212,17 @@ public class PurchaseRequestService {
     private PurchaseRequestView transition(Long id, RequestStatus to, ActionCommand cmd) {
         PurchaseRequest request = requests.findWithSupplierById(id)
                 .orElseThrow(() -> new NotFoundException("Purchase request " + id + " not found"));
+        String actor = cmd.actor() == null || cmd.actor().isBlank() ? "anonymous" : cmd.actor().strip();
         if (cmd.expectedVersion() != null && cmd.expectedVersion() != request.getVersion()) {
+            log.warn("Request #{}: {} acted on stale version {} (current {}) -> 409", id, actor,
+                    cmd.expectedVersion(), request.getVersion());
             throw new StaleVersionException(id, cmd.expectedVersion(), request.getVersion());
         }
+        long oldVersion = request.getVersion();
         RequestStatus from = request.transitionTo(to);
         requests.flush(); // run the versioned UPDATE now, so the view below carries the new version
-        String actor = cmd.actor() == null || cmd.actor().isBlank() ? "anonymous" : cmd.actor().strip();
         audits.save(new AuditEvent(id, from, to, actor, cmd.note()));
+        log.info("Request #{} {} -> {} by {} (version {} -> {})", id, from, to, actor, oldVersion, request.getVersion());
         return PurchaseRequestView.from(request);
     }
 

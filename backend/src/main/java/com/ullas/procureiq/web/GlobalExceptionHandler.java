@@ -27,6 +27,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(NotFoundException.class)
     ProblemDetail notFound(NotFoundException e) {
+        log.info("404: {}", e.getMessage());
         return problem(HttpStatus.NOT_FOUND, "not-found", "Not found", e.getMessage());
     }
 
@@ -39,17 +40,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ProblemDetail optimisticLock(ObjectOptimisticLockingFailureException e) {
+        log.warn("409: lost an optimistic-lock race (@Version check in the UPDATE matched no row)");
         return problem(HttpStatus.CONFLICT, "stale-version", "Someone else updated this request",
                 "The request changed while you were acting on it. Refresh and try again.");
     }
 
     @ExceptionHandler(IllegalStateException.class)
     ProblemDetail illegalTransition(IllegalStateException e) {
+        log.warn("409: {}", e.getMessage());
         return problem(HttpStatus.CONFLICT, "invalid-transition", "Action not allowed in the current status", e.getMessage());
     }
 
     @ExceptionHandler(IncompleteIntakeException.class)
     ProblemDetail incomplete(IncompleteIntakeException e) {
+        log.info("422: {}", e.getMessage());
         ProblemDetail p = problem(HttpStatus.UNPROCESSABLE_ENTITY, "incomplete-intake", "Request is missing details", e.getMessage());
         p.setProperty("missingFields", e.getMissingFields());
         return p;
@@ -57,6 +61,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badRequest(IllegalArgumentException e) {
+        log.info("400: {}", e.getMessage());
         return problem(HttpStatus.BAD_REQUEST, "bad-request", "Bad request", e.getMessage());
     }
 

@@ -30,6 +30,8 @@ public class QuoteService {
                                 long elapsedMs, long timeoutMs) {
     }
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(QuoteService.class);
+
     private final SupplierRepository suppliers;
     private final SupplierQuoteGateway gateway;
     private final ExecutorService executor;
@@ -69,6 +71,8 @@ public class QuoteService {
         }
         quotes.sort(Comparator.comparing(Quote::total));
         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        log.info("Quotes for {} x {}: {} answered, dropped {} (deadline {} ms), took {} ms",
+                quantity, category, quotes.size(), timedOut, timeout.toMillis(), elapsed);
         return new QuoteResponse(category, quantity, quotes, timedOut, elapsed, timeout.toMillis());
     }
 }

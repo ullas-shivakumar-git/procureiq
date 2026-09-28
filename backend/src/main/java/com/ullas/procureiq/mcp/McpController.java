@@ -77,6 +77,7 @@ public class McpController {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
 
+        log.info("MCP {}{}", method, "tools/call".equals(method) ? " " + params.path("name").asText("?") + " " + params.path("arguments") : "");
         try {
             Object result = switch (method) {
                 case "initialize" -> initialize(params);

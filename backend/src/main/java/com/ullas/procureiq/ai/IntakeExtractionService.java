@@ -52,13 +52,14 @@ public class IntakeExtractionService {
 
     /** @param forceRules skip cache and LLM (the demo toggle that shows the fallback path) */
     public ExtractedIntake extract(String text, boolean forceRules) {
+        long start = System.nanoTime();
         if (forceRules) {
-            return rules.extract(text);
+            return logged(rules.extract(text), "rules (forced by user)", start);
         }
         String key = cacheKey(text);
         ExtractedIntake cached = cache.get(key);
         if (cached != null) {
-            return cached;
+            return logged(cached, "cache hit", start);
         }
 
         if (llmExtractor.enabled()) {
@@ -72,7 +73,7 @@ public class IntakeExtractionService {
                 }
                 llmSuccesses.incrementAndGet();
                 cache.put(key, merged.intake());
-                return merged.intake();
+                return logged(merged.intake(), "LLM " + llm.model() + " + rules cross-check", start);
             } catch (LlmException | IntakeValidationException e) {
                 fallbacks.incrementAndGet();
                 log.warn("LLM extraction failed, falling back to rules: {}", e.getMessage());
@@ -80,12 +81,25 @@ public class IntakeExtractionService {
                 fallbacks.incrementAndGet();
                 log.warn("Unexpected LLM extraction error, falling back to rules", e);
             }
-            return rules.extract(text);
+            return logged(rules.extract(text), "rules (fallback)", start);
         }
 
         ExtractedIntake result = rules.extract(text);
         cache.put(key, result);
-        return result;
+        return logged(result, "rules (no LLM configured)", start);
+    }
+
+    /** One readable line per extraction, e.g. "Extracted via cache hit in 0 ms: 25 x laptops [IT_HARDWARE] ...". */
+    private ExtractedIntake logged(ExtractedIntake r, String how, long startNanos) {
+        if (log.isInfoEnabled()) {
+            String money = r.unitPrice() != null ? com.ullas.procureiq.service.Inr.format(r.unitPrice()) + " each"
+                    : r.totalBudget() != null ? "budget " + com.ullas.procureiq.service.Inr.format(r.totalBudget())
+                    : "no budget";
+            log.info("Extracted via {} in {} ms: {} x {} [{}], {}, needed by {}, {}", how,
+                    (System.nanoTime() - startNanos) / 1_000_000, r.quantity(), r.itemDescription(), r.category(),
+                    money, r.neededBy(), r.location());
+        }
+        return r;
     }
 
     String cacheKey(String text) {
