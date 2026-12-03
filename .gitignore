@@ -1,6 +1,8 @@
 # Java / Maven
 backend/target/
 *.class
+*.jar
+*.war
 *.log
 
 # Frontend
@@ -16,5 +18,68 @@ backend/src/main/resources/static/
 .DS_Store
 Thumbs.db
 
-# Local secrets
+# Credentials & Secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cer
+*credentials*.json
+*secret*.json
+*token*.json
+client_secret*.json
+service-account*.json
+.npmrc
+
+# Assets & Data
+assets/
+images/
+media/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.svg
+*.ico
+*.bmp
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.ogg
+*.flac
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.zip
+*.tar.gz
+
+# Documents (except README)
+*.md
+!README.md
+!readme.md
+docs/
+*.pdf
+*.doc
+*.docx
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+*.txt
