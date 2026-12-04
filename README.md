@@ -138,41 +138,6 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 
 ---
 
-## 5-minute demo script
-
-1. **Context (30s).** "Merlin Intake turns requests into procurement actions. This is a small version that shows how I build an AI feature properly in Java."
-2. **Happy path (90s).** Click the **Laptops · ₹20L** chip.
-   - The preview shows the extracted fields, the `LLM` badge (or `RULES`), ₹20,00,000 routed to **FINANCE**, and the top 3 suppliers with reasons. Northstar carries a **Late delivery risk** flag.
-   - Click **Live quotes**: quotes come back in parallel and slow suppliers are dropped at 800 ms.
-   - Submit. The drawer shows the audit trail.
-   - Then click **Markers · auto** and submit. It is auto-approved by the policy engine, with the reason recorded in the audit trail.
-3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured a free 3B model at 86% alone and 100% with the cross-check on my eval set."
-4. **Concurrency (45s).** Open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
-5. **Agent-facing (60s).** From Claude Code, call `create_purchase_request` over MCP, click **Refresh**, and the request appears on the board. "Same service layer, AI-consumable API. This is what I did at Visa with the remediation MCP server."
-6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and `docs/AI_LOG.md`.
-
----
-
-## Design decisions (and the questions they answer)
-
-- **Validating LLM output.** The system prompt carries the JSON schema, today's date (so "by 15 Oct" resolves), the category enum, and "null for unknown, never invent a budget", plus 2 few-shot examples. Then Java validates the result: parseable JSON, category in the enum, quantity between 1 and 100000, a date not in the past, and positive money. A budget with no digit anywhere in the text counts as invented and is rejected. Any failure falls back to the rules parser.
-- **Sampling.** The client sends `temperature: 0`, `max_tokens: 400` and `response_format: json_object`, so the server constrains the output to valid JSON. A truncated answer (`finish_reason: length`), an HTTP error or a timeout counts as a failure and falls back to rules.
-- **Rules cross-check (measured, not assumed).** The eval showed a free 3B model gets the language right but slips on arithmetic. It turned "within 3 weeks" into the wrong date, "1.2 crore" into 12 lakh, and "Gurugram" into "Bangalore", copied from a few-shot example. `IntakeReconciler` therefore splits ownership:
-  - **Rules win** for tokens a regex parses exactly: money, dates, known cities, and keyword categories.
-  - **The LLM wins** for item description and quantity ("twenty five", "30 of them"), and fills every gap.
-
-  Each override is logged and counted (`ruleCorrections` in analytics). The design uses the LLM for the long tail and deterministic code for what must be exact.
-- **Business rules are never delegated to the LLM.** Approval level, supplier choice and risk flags are pure functions of validated inputs, which keeps them testable and auditable.
-- **Cache.** `LruCache` is a HashMap plus a doubly linked list guarded by one `ReentrantLock`, with atomic hit/miss counters. A `get` mutates recency, so a read lock wouldn't be enough. The key includes today's date, because "next week" means something different tomorrow. Rule results are only cached when no LLM is configured, so a transient LLM outage doesn't pin the weaker answer.
-- **Optimistic over pessimistic locking.** Approvals happen at human speed with low contention, and nothing should hold DB locks while a person thinks. `expectedVersion` gives a fast 409. `@Version` catches the true race, where two commits pass the check at the same moment. A test runs 6 concurrent approvals and exactly one wins.
-- **Idempotency.** A lookup by key comes first. On a race, the unique constraint lets exactly one insert win, and the loser catches `DataIntegrityViolationException` and returns the winner's row. This uses `TransactionTemplate`, because the exception has to be caught outside the failed transaction, and a `@Transactional` method called on the same object would bypass the proxy (the self-invocation pitfall).
-- **Transactions.** The LLM call (up to 10 s) happens **before** the transaction opens, so it never holds a DB connection. The status change and its audit row commit together.
-- **N+1.** `selectedSupplier` is `LAZY`, and the list, detail and pending queries use `JOIN FETCH`. Risk flags are a converter-backed column, not an `@ElementCollection`, which would need a second query per row. `open-in-view` is off, so lazy loading can't happen by accident in the web layer.
-- **Parallel quotes.** A fixed pool plus `CompletableFuture.supplyAsync(...).completeOnTimeout(null, 800ms)`. Wall time is bounded by the deadline, not the sum of the latencies.
-
-## What I'd do next
-Split the intake, approval and supplier services. Publish `RequestApproved` events to Kafka for a PO service, using the outbox pattern for exactly-once hand-off. Add Keycloak/JWT with role-based approvals (the MANAGER/FINANCE levels map to roles). Move the cache to Redis so it works across instances. Use structured outputs (JSON-schema-constrained decoding) and embeddings to match free-text items to catalog SKUs. Build an evaluation set of about 50 labelled intake sentences to measure extraction accuracy per prompt version.
-
 ## Project layout
 ```
 backend/   Spring Boot app: domain, repo, ai, service, web, mcp, config (+ tests)
