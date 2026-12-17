@@ -1,0 +1,309 @@
+{
+ "note": "Frozen before tuning. 20 one-section, 8 two-section and 12 uncovered questions; 'heldOut' ones (10) are never used to choose settings. Labels are slug#section, which survive re-ingestion.",
+ "questions": [
+  {
+   "id": 1,
+   "question": "How much does ErgoNest owe us if the chairs come late?",
+   "labels": [
+    "contract-ergonest-furniture#Late delivery penalty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 2,
+   "question": "What's the warranty on a Techwave laptop?",
+   "labels": [
+    "contract-techwave-systems#Warranty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 3,
+   "question": "When do we have to pay Northstar's invoices?",
+   "labels": [
+    "contract-northstar-computing#Payment terms"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 4,
+   "question": "Can Silicon Bay ship us refurbished laptops?",
+   "labels": [
+    "contract-silicon-bay-traders#Refurbished stock"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 5,
+   "question": "If we use more CloudNine seats than we bought, what happens?",
+   "labels": [
+    "contract-cloudnine-licensing#True-up"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 6,
+   "question": "Is there a minimum order value with Inkwell?",
+   "labels": [
+    "contract-inkwell-office-mart#Minimum order"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 7,
+   "question": "Does QuickSupply take back empty toner cartridges?",
+   "labels": [
+    "contract-quicksupply-co#Toner recycling"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 8,
+   "question": "Is assembly included when UrbanDesk delivers desks?",
+   "labels": [
+    "contract-urbandesk-interiors#Installation"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 9,
+   "question": "How fast must SecureGuard send a replacement when a guard doesn't turn up?",
+   "labels": [
+    "contract-secureguard-services#Warranty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 10,
+   "question": "How much notice is needed to end the SparkleClean contract?",
+   "labels": [
+    "contract-sparkleclean-facility-services#Exit terms"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 11,
+   "question": "Who signs off on a ₹7.5L purchase?",
+   "labels": [
+    "policy-approval-limits#Approval levels"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 12,
+   "question": "I don't have a budget figure, so how is the total estimated?",
+   "labels": [
+    "policy-approval-limits#How the total is worked out"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 13,
+   "question": "Can a manager approve a purchase request they raised themselves?",
+   "labels": [
+    "policy-approval-limits#Who may approve"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 14,
+   "question": "When is it ok to buy from a vendor that isn't on the preferred list?",
+   "labels": [
+    "policy-preferred-suppliers#Choosing a non-preferred supplier"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 15,
+   "question": "Which supplier is preferred for office furniture?",
+   "labels": [
+    "policy-preferred-suppliers#Current preferred suppliers"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 16,
+   "question": "How much express shipping fee can we pay on an urgent order?",
+   "labels": [
+    "policy-urgent-purchases#Expedited delivery charges"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 17,
+   "question": "Does a new SaaS tool that stores customer data need a security check first?",
+   "labels": [
+    "policy-software-licences#Security review"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 18,
+   "question": "What should an ergonomic chair cost?",
+   "labels": [
+    "policy-furniture#Budget guidance"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 19,
+   "question": "Within how many days must damaged goods be reported?",
+   "labels": [
+    "policy-returns#Reporting a problem"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 20,
+   "question": "What paperwork does a new vendor have to submit?",
+   "labels": [
+    "policy-supplier-onboarding#Documents needed"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 21,
+   "question": "Can I raise two 6 lakh requests instead of one 12 lakh request, and who approves 12 lakh?",
+   "labels": [
+    "policy-splitting-orders#What is not allowed",
+    "policy-approval-limits#Approval levels"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 22,
+   "question": "We need laptops within 5 days: is Northstar quick enough, and does that count as urgent?",
+   "labels": [
+    "contract-northstar-computing#Delivery",
+    "policy-urgent-purchases#What counts as urgent"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 23,
+   "question": "Compare the laptop warranty from Techwave and from Northstar",
+   "labels": [
+    "contract-techwave-systems#Warranty",
+    "contract-northstar-computing#Warranty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 24,
+   "question": "What are the payment terms for ByteSoft and for CloudNine subscriptions?",
+   "labels": [
+    "contract-bytesoft-resellers#Payment terms",
+    "contract-cloudnine-licensing#Payment terms"
+   ],
+   "heldOut": true
+  },
+  {
+   "id": 25,
+   "question": "When must licence renewals be ordered, and do renewals need a new security review?",
+   "labels": [
+    "policy-software-licences#Renewals",
+    "policy-software-licences#Security review"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 26,
+   "question": "What checks does procurement run on a new supplier, and does it need an NDA to handle our data?",
+   "labels": [
+    "policy-supplier-onboarding#Checks",
+    "policy-supplier-onboarding#Data and confidentiality"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 27,
+   "question": "How far ahead should desks be ordered, and how long does ErgoNest take for a big order?",
+   "labels": [
+    "policy-furniture#Lead times",
+    "contract-ergonest-furniture#Late delivery penalty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 28,
+   "question": "A Techwave monitor died after a month: is it a return or a warranty claim, and what does Techwave cover?",
+   "labels": [
+    "policy-returns#Warranty claims",
+    "contract-techwave-systems#Warranty"
+   ],
+   "heldOut": false
+  },
+  {
+   "id": 29,
+   "question": "How many casual leaves does an employee get each year?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 30,
+   "question": "What is the reimbursement limit for client dinners?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 31,
+   "question": "Can I work from home on Fridays?",
+   "labels": [],
+   "heldOut": true
+  },
+  {
+   "id": 32,
+   "question": "Will the company pay my mobile phone bill?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 33,
+   "question": "How do I book a meeting room?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 34,
+   "question": "What is the notice period when an employee resigns?",
+   "labels": [],
+   "heldOut": true
+  },
+  {
+   "id": 35,
+   "question": "Who do I contact about a payroll error?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 36,
+   "question": "What is the dress code for client visits?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 37,
+   "question": "Are pets allowed in the office?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 38,
+   "question": "What is the hotel budget per night in Mumbai?",
+   "labels": [],
+   "heldOut": true
+  },
+  {
+   "id": 39,
+   "question": "How is the annual performance bonus calculated?",
+   "labels": [],
+   "heldOut": false
+  },
+  {
+   "id": 40,
+   "question": "Can an intern take a company laptop home over the weekend?",
+   "labels": [],
+   "heldOut": false
+  }
+ ]
+}
