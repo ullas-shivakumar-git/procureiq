@@ -10,7 +10,10 @@ import com.ullas.procureiq.domain.Supplier;
 import com.ullas.procureiq.repo.AuditEventRepository;
 import com.ullas.procureiq.repo.PurchaseRequestRepository;
 import com.ullas.procureiq.repo.SupplierRepository;
+import com.ullas.procureiq.security.Actor;
+import com.ullas.procureiq.security.Role;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,11 +38,27 @@ public class PurchaseRequestService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PurchaseRequestService.class);
 
-    public record CreateCommand(String text, String requester, Long supplierId, String idempotencyKey,
+    /**
+     * @param actor      who is calling, from the token
+     * @param onBehalfOf only honoured for an AGENT token: the employee the agent raises the request for.
+     *                   Anyone else always raises requests as themselves.
+     */
+    public record CreateCommand(String text, Actor actor, String onBehalfOf, Long supplierId, String idempotencyKey,
                                 boolean forceRules) {
+
+        /** The request's owner: the employee an agent named, otherwise the caller. */
+        String requester() {
+            return actor.is(Role.AGENT) && onBehalfOf != null && !onBehalfOf.isBlank() ? onBehalfOf.strip() : actor.name();
+        }
+
+        /** Who the audit trail says created it: "claude for asha" when an agent acted for someone. */
+        String auditActor() {
+            String requester = requester();
+            return requester.equals(actor.name()) ? requester : actor.name() + " for " + requester;
+        }
     }
 
-    public record ActionCommand(String actor, String note, Long expectedVersion) {
+    public record ActionCommand(Actor actor, String note, Long expectedVersion) {
     }
 
     /** @param replayed true when an earlier request with the same Idempotency-Key was returned */
@@ -138,13 +157,13 @@ public class PurchaseRequestService {
 
         String item = intake.itemDescription() == null ? intake.category().name().toLowerCase().replace('_', ' ')
                 : intake.itemDescription();
-        String requester = cmd.requester() == null || cmd.requester().isBlank() ? "anonymous" : cmd.requester().strip();
+        String requester = cmd.requester();
         PurchaseRequest request = new PurchaseRequest(key, cmd.text(), item, intake.category(), intake.quantity(),
                 result.unitPrice(), result.totalAmount(), intake.neededBy(), intake.location(), requester,
                 result.approvalLevel(), supplier, result.riskFlags(), intake.source());
         requests.saveAndFlush(request); // flush now so a duplicate key fails inside this transaction
 
-        audits.save(new AuditEvent(request.getId(), null, RequestStatus.PENDING_APPROVAL, requester,
+        audits.save(new AuditEvent(request.getId(), null, RequestStatus.PENDING_APPROVAL, cmd.auditActor(),
                 "Created from free text (%s extraction). %s".formatted(intake.source(), result.reasons().get(0))));
         log.info("Created request #{} for {}: {} x {} = {}, route {}, supplier {}, flags {}",
                 request.getId(), requester, request.getQuantity(), item, Inr.format(result.totalAmount()),
@@ -212,7 +231,8 @@ public class PurchaseRequestService {
     private PurchaseRequestView transition(Long id, RequestStatus to, ActionCommand cmd) {
         PurchaseRequest request = requests.findWithSupplierById(id)
                 .orElseThrow(() -> new NotFoundException("Purchase request " + id + " not found"));
-        String actor = cmd.actor() == null || cmd.actor().isBlank() ? "anonymous" : cmd.actor().strip();
+        authorize(request, to, cmd.actor());
+        String actor = cmd.actor().name();
         if (cmd.expectedVersion() != null && cmd.expectedVersion() != request.getVersion()) {
             log.warn("Request #{}: {} acted on stale version {} (current {}) -> 409", id, actor,
                     cmd.expectedVersion(), request.getVersion());
@@ -224,6 +244,49 @@ public class PurchaseRequestService {
         audits.save(new AuditEvent(id, from, to, actor, cmd.note()));
         log.info("Request #{} {} -> {} by {} (version {} -> {})", id, from, to, actor, oldVersion, request.getVersion());
         return PurchaseRequestView.from(request);
+    }
+
+    /**
+     * Who may move a request where. Enforced here rather than in a controller, so every entry point
+     * (REST, MCP, anything added later) gets the same rules:
+     * <ul>
+     *   <li>approve or reject a MANAGER-level request: MANAGER or FINANCE</li>
+     *   <li>approve or reject a FINANCE-level request: FINANCE</li>
+     *   <li>issue a purchase order: BUYER</li>
+     *   <li>approve your own request: nobody (separation of duties)</li>
+     * </ul>
+     * An AGENT can never approve, reject or issue anything: agents raise and track requests, people decide.
+     */
+    static void authorize(PurchaseRequest request, RequestStatus to, Actor actor) {
+        if (actor == null) {
+            throw new AccessDeniedException("Sign-in required");
+        }
+        switch (to) {
+            case APPROVED, REJECTED -> {
+                boolean financeLevel = request.getApprovalLevel() == ApprovalLevel.FINANCE;
+                boolean allowed = financeLevel ? actor.is(Role.FINANCE) : actor.is(Role.MANAGER, Role.FINANCE);
+                if (!allowed) {
+                    throw denied(request, actor, financeLevel
+                            ? "only FINANCE may decide a finance-level request"
+                            : "only MANAGER or FINANCE may decide a manager-level request");
+                }
+                if (to == RequestStatus.APPROVED && actor.name().equalsIgnoreCase(request.getRequester())) {
+                    throw denied(request, actor, "nobody may approve their own request");
+                }
+            }
+            case PO_ISSUED -> {
+                if (!actor.is(Role.BUYER)) {
+                    throw denied(request, actor, "only BUYER may issue a purchase order");
+                }
+            }
+            default -> throw new IllegalStateException("No manual transition to " + to);
+        }
+    }
+
+    private static AccessDeniedException denied(PurchaseRequest request, Actor actor, String rule) {
+        log.warn("Request #{}: {} ({}) refused: {} -> 403", request.getId(), actor.name(), actor.role(), rule);
+        return new AccessDeniedException("%s (%s) may not do this to request #%d: %s."
+                .formatted(actor.name(), actor.role(), request.getId(), rule));
     }
 
     // ---- queries --------------------------------------------------------------------------

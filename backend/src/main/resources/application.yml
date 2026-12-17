@@ -19,6 +19,9 @@ spring:
     console:
       enabled: true
       path: /h2-console
+  autoconfigure:
+    # Users come from procureiq.security.users, not Spring Boot's generated default user.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   mvc:
     problemdetails:
       enabled: true
@@ -70,3 +73,14 @@ procureiq:
       timeout: 20s
       dimensions: 768
       task-prefixes: ${PROCUREIQ_EMBED_TASK_PREFIXES:true}
+  security:
+    # Bearer tokens per user. The demo- defaults are for a laptop only; set PROCUREIQ_TOKEN_* to real
+    # secrets and PROCUREIQ_ALLOW_DEMO_TOKENS=false anywhere shared, and startup refuses demo tokens.
+    allow-demo-tokens: ${PROCUREIQ_ALLOW_DEMO_TOKENS:true}
+    allowed-origins: ${PROCUREIQ_ALLOWED_ORIGINS:http://localhost:8080,http://localhost:5173}
+    users:
+      - { name: asha,   role: REQUESTER, token: "${PROCUREIQ_TOKEN_ASHA:demo-asha-token}" }
+      - { name: priya,  role: MANAGER,   token: "${PROCUREIQ_TOKEN_PRIYA:demo-priya-token}" }
+      - { name: ravi,   role: FINANCE,   token: "${PROCUREIQ_TOKEN_RAVI:demo-ravi-token}" }
+      - { name: bala,   role: BUYER,     token: "${PROCUREIQ_TOKEN_BALA:demo-bala-token}" }
+      - { name: claude, role: AGENT,     token: "${PROCUREIQ_TOKEN_AGENT:demo-agent-token}" }

@@ -12,6 +12,9 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,9 +32,11 @@ class McpControllerIT {
     ObjectMapper mapper;
 
     private ResultActions rpc(String body) throws Exception {
-        return mvc.perform(post("/mcp").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("/mcp").header("Authorization", AGENT).contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM).content(body));
     }
+
+    static final String AGENT = "Bearer demo-agent-token";
 
     @Test
     void initializeNegotiatesProtocolVersion() throws Exception {
@@ -65,7 +70,7 @@ class McpControllerIT {
     @Test
     void createThenGetStatusThroughTools() throws Exception {
         String create = rpc("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"create_purchase_request\","
-                + "\"arguments\":{\"text\":\"Need 10 office chairs for Pune in 3 weeks at 12k each\",\"requester\":\"agent-claude\"}}}")
+                + "\"arguments\":{\"text\":\"Need 10 office chairs for Pune in 3 weeks at 12k each\",\"requester\":\"asha\"}}}")
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andExpect(jsonPath("$.result.content[0].type").value("text"))
                 .andReturn().getResponse().getContentAsString();
@@ -79,7 +84,8 @@ class McpControllerIT {
                 .andReturn().getResponse().getContentAsString();
         JsonNode statusPayload = mapper.readTree(mapper.readTree(status).at("/result/content/0/text").asText());
         assertThat(statusPayload.at("/request/status").asText()).isEqualTo("PENDING_APPROVAL");
-        assertThat(statusPayload.at("/audit/0/actor").asText()).isEqualTo("agent-claude");
+        assertThat(statusPayload.at("/request/requester").asText()).isEqualTo("asha");
+        assertThat(statusPayload.at("/audit/0/actor").asText()).isEqualTo("claude for asha");
 
         rpc("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"list_pending_approvals\",\"arguments\":{}}}")
                 .andExpect(jsonPath("$.result.isError").value(false));
@@ -100,9 +106,9 @@ class McpControllerIT {
     void toolErrorsAreResultsTheModelCanRead() throws Exception {
         rpc("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"get_request_status\",\"arguments\":{\"id\":424242}}}")
                 .andExpect(jsonPath("$.result.isError").value(true));
-        rpc("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"create_purchase_request\",\"arguments\":{\"text\":\"hi\"}}}")
+        rpc("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"create_purchase_request\",\"arguments\":{\"requester\":\"asha\"}}}")
                 .andExpect(jsonPath("$.result.isError").value(true))
-                .andExpect(jsonPath("$.result.content[0].text").value("Missing required argument: requester"));
+                .andExpect(jsonPath("$.result.content[0].text").value("Missing required argument: text"));
     }
 
     @Test
@@ -118,6 +124,27 @@ class McpControllerIT {
 
     @Test
     void getIsNotAllowed() throws Exception {
-        mvc.perform(get("/mcp")).andExpect(status().isMethodNotAllowed());
+        mvc.perform(get("/mcp").header("Authorization", AGENT)).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void needsATokenAndAKnownOrigin() throws Exception {
+        String ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
+        mvc.perform(post("/mcp").contentType(MediaType.APPLICATION_JSON).content(ping))
+                .andExpect(status().isUnauthorized());
+        // A web page on another site must not drive the MCP server (DNS rebinding), even with a token.
+        mvc.perform(post("/mcp").header("Authorization", AGENT).header("Origin", "https://evil.example")
+                        .contentType(MediaType.APPLICATION_JSON).content(ping))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.type").value("https://procureiq.dev/problems/forbidden-origin"));
+        mvc.perform(post("/mcp").header("Authorization", AGENT).header("Origin", "http://localhost:5173")
+                        .contentType(MediaType.APPLICATION_JSON).content(ping))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void approvalIsNotATool() throws Exception {
+        rpc("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")
+                .andExpect(jsonPath("$.result.tools[*].name", not(hasItem(containsString("approve")))));
     }
 }

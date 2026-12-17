@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.policy.EmbeddingException;
+import com.ullas.procureiq.security.CurrentActor;
 import com.ullas.procureiq.service.IncompleteIntakeException;
 import com.ullas.procureiq.service.NotFoundException;
 import com.ullas.procureiq.service.StaleVersionException;
@@ -125,7 +126,7 @@ public class McpController {
         }
         JsonNode args = params.path("arguments");
         try {
-            Object out = tools.call(name, args.isMissingNode() ? null : args);
+            Object out = tools.call(name, args.isMissingNode() ? null : args, CurrentActor.get());
             return toolResult(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), false);
         } catch (McpTools.UnknownToolException e) {
             throw e;

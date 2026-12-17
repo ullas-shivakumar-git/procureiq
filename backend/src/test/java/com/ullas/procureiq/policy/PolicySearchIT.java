@@ -123,7 +123,8 @@ class PolicySearchIT extends PostgresIT {
     // ---- MCP ----------------------------------------------------------------------------------
 
     private ResultActions rpc(String body) throws Exception {
-        return mvc.perform(post("/mcp").contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post("/mcp").header("Authorization", "Bearer demo-agent-token")
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     @Test
@@ -163,7 +164,7 @@ class PolicySearchIT extends PostgresIT {
 
     @Test
     void askReturnsSectionsAndThePolicyEngineLevelWithTheLlmOff() throws Exception {
-        mvc.perform(post("/api/policy/ask").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/policy/ask").header("Authorization", "Bearer demo-asha-token").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"Who approves a ₹4.8L order of ErgoNest chairs?\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.covered").value(true))
@@ -172,13 +173,14 @@ class PolicySearchIT extends PostgresIT {
                 .andExpect(jsonPath("$.citations[0].number").value(1))
                 .andExpect(jsonPath("$.approval.level").value("MANAGER"));
 
-        mvc.perform(post("/api/policy/ask").contentType(MediaType.APPLICATION_JSON).content("{\"question\":\" \"}"))
+        mvc.perform(post("/api/policy/ask").header("Authorization", "Bearer demo-asha-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"question\":\" \"}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void statusReportsTheIndex() throws Exception {
-        mvc.perform(get("/api/policy/status"))
+        mvc.perform(get("/api/policy/status").header("Authorization", "Bearer demo-asha-token"))
                 .andExpect(jsonPath("$.enabled").value(true))
                 .andExpect(jsonPath("$.mode").value("vector"))
                 .andExpect(jsonPath("$.documents").value(20));

@@ -3,6 +3,7 @@ package com.ullas.procureiq.mcp;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ullas.procureiq.domain.Category;
 import com.ullas.procureiq.policy.PolicySearch;
+import com.ullas.procureiq.security.Actor;
 import com.ullas.procureiq.service.PurchaseRequestService;
 import com.ullas.procureiq.service.PurchaseRequestService.CreateCommand;
 import com.ullas.procureiq.service.QuoteService;
@@ -59,13 +60,15 @@ public class McpTools {
         List<ToolDefinition> tools = new ArrayList<>(List.of(
                 new ToolDefinition("create_purchase_request",
                         "Create a purchase request from a free-text description (item, quantity, budget, date, city). "
-                                + "Approval routing and supplier choice are applied by deterministic policy. "
+                                + "Approval routing and supplier choice are applied by deterministic policy; approving is "
+                                + "left to people and is not available as a tool. "
                                 + "Pass the same idempotencyKey when retrying so the request is created once.",
                         schema(Map.of(
                                         "text", prop("string", "The request in plain language, e.g. 'Need 25 laptops in Bangalore by 15 Oct, budget 20 lakh'"),
-                                        "requester", prop("string", "Who is asking, e.g. an employee id or name"),
+                                        "requester", prop("string", "The employee you are raising it for (agent tokens only); "
+                                                + "other callers always raise requests as themselves"),
                                         "idempotencyKey", prop("string", "Optional unique key for safe retries")),
-                                List.of("text", "requester"))),
+                                List.of("text"))),
                 new ToolDefinition("get_request_status",
                         "Get a purchase request's status, approval level, amounts, risk flags and audit trail.",
                         schema(Map.of("id", prop("integer", "Purchase request id")), List.of("id"))),
@@ -98,10 +101,11 @@ public class McpTools {
     }
 
     /** @return a JSON-serialisable result */
-    public Object call(String name, JsonNode args) {
+    /** @param actor the caller, from the bearer token */
+    public Object call(String name, JsonNode args, Actor actor) {
         return switch (name) {
             case "create_purchase_request" -> requests.create(new CreateCommand(
-                    requiredText(args, "text"), requiredText(args, "requester"), null,
+                    requiredText(args, "text"), actor, optionalText(args, "requester"), null,
                     optionalText(args, "idempotencyKey"), false));
             case "get_request_status" -> {
                 long id = requiredLong(args, "id");

@@ -23,13 +23,16 @@ public final class ApiModels {
     public record CreateRequestBody(
             @Schema(example = "Need 25 laptops for new joiners in Bangalore by 15 Oct, budget around 20 lakh")
             @NotBlank @Size(max = 2000) String text,
-            @Schema(example = "asha") @NotBlank @Size(max = 100) String requester,
+            @Schema(description = "Ignored unless the token is an AGENT's: then the employee the request is for. "
+                    + "Everyone else raises requests as themselves.", example = "asha")
+            @Size(max = 100) String requester,
             @Schema(description = "Override the top-ranked supplier") Long supplierId,
             Boolean forceRules) {
     }
 
     public record ActionBody(
-            @Schema(example = "manager.priya") @NotBlank @Size(max = 100) String actor,
+            @Schema(description = "Ignored: the actor is the signed-in user", deprecated = true)
+            @Size(max = 100) String actor,
             @Size(max = 500) String note,
             @Schema(description = "Version the client last saw; a mismatch returns 409") Long expectedVersion) {
     }

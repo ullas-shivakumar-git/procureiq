@@ -1,5 +1,6 @@
 package com.ullas.procureiq.web;
 
+import com.ullas.procureiq.security.CurrentActor;
 import com.ullas.procureiq.service.AuditEventView;
 import com.ullas.procureiq.service.PurchaseRequestService;
 import com.ullas.procureiq.service.PurchaseRequestService.ActionCommand;
@@ -41,8 +42,8 @@ public class PurchaseRequestController {
             @Parameter(description = "Client-generated unique key, e.g. a UUID")
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody ApiModels.CreateRequestBody body) {
-        CreateResult result = service.create(new CreateCommand(body.text(), body.requester(), body.supplierId(),
-                idempotencyKey, Boolean.TRUE.equals(body.forceRules())));
+        CreateResult result = service.create(new CreateCommand(body.text(), CurrentActor.get(), body.requester(),
+                body.supplierId(), idempotencyKey, Boolean.TRUE.equals(body.forceRules())));
         if (result.replayed()) {
             return ResponseEntity.ok().header("Idempotent-Replayed", "true").body(result.request());
         }
@@ -63,7 +64,8 @@ public class PurchaseRequestController {
     }
 
     @PostMapping("/{id}/approve")
-    @Operation(summary = "Approve. Returns 409 if expectedVersion is stale or the status doesn't allow it.")
+    @Operation(summary = "Approve. 403 for the wrong role or your own request; 409 if expectedVersion is stale "
+            + "or the status doesn't allow it.")
     public PurchaseRequestView approve(@PathVariable Long id, @Valid @RequestBody ApiModels.ActionBody body) {
         return service.approve(id, toCommand(body));
     }
@@ -85,6 +87,6 @@ public class PurchaseRequestController {
     }
 
     private static ActionCommand toCommand(ApiModels.ActionBody body) {
-        return new ActionCommand(body.actor(), body.note(), body.expectedVersion());
+        return new ActionCommand(CurrentActor.get(), body.note(), body.expectedVersion());
     }
 }
