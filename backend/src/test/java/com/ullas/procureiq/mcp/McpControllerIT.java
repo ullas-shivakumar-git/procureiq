@@ -1,10 +1,10 @@
 package com.ullas.procureiq.mcp;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -74,18 +74,18 @@ class McpControllerIT {
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andExpect(jsonPath("$.result.content[0].type").value("text"))
                 .andReturn().getResponse().getContentAsString();
-        JsonNode payload = mapper.readTree(mapper.readTree(create).at("/result/content/0/text").asText());
+        JsonNode payload = mapper.readTree(mapper.readTree(create).at("/result/content/0/text").asString());
         long id = payload.at("/request/id").asLong();
-        assertThat(payload.at("/request/approvalLevel").asText()).isEqualTo("MANAGER");
+        assertThat(payload.at("/request/approvalLevel").asString()).isEqualTo("MANAGER");
 
         String status = rpc("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_request_status\","
                 + "\"arguments\":{\"id\":" + id + "}}}")
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andReturn().getResponse().getContentAsString();
-        JsonNode statusPayload = mapper.readTree(mapper.readTree(status).at("/result/content/0/text").asText());
-        assertThat(statusPayload.at("/request/status").asText()).isEqualTo("PENDING_APPROVAL");
-        assertThat(statusPayload.at("/request/requester").asText()).isEqualTo("asha");
-        assertThat(statusPayload.at("/audit/0/actor").asText()).isEqualTo("claude for asha");
+        JsonNode statusPayload = mapper.readTree(mapper.readTree(status).at("/result/content/0/text").asString());
+        assertThat(statusPayload.at("/request/status").asString()).isEqualTo("PENDING_APPROVAL");
+        assertThat(statusPayload.at("/request/requester").asString()).isEqualTo("asha");
+        assertThat(statusPayload.at("/audit/0/actor").asString()).isEqualTo("claude for asha");
 
         rpc("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"list_pending_approvals\",\"arguments\":{}}}")
                 .andExpect(jsonPath("$.result.isError").value(false));
@@ -97,7 +97,7 @@ class McpControllerIT {
                 + "\"arguments\":{\"category\":\"FURNITURE\",\"quantity\":20}}}")
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andReturn().getResponse().getContentAsString();
-        JsonNode payload = mapper.readTree(mapper.readTree(out).at("/result/content/0/text").asText());
+        JsonNode payload = mapper.readTree(mapper.readTree(out).at("/result/content/0/text").asString());
         assertThat(payload.get("ranked").size()).isEqualTo(2);
         assertThat(payload.at("/quotes/quantity").asInt()).isEqualTo(20);
     }

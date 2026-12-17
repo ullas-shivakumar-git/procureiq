@@ -1,8 +1,8 @@
 package com.ullas.procureiq.mcp;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.policy.EmbeddingException;
 import com.ullas.procureiq.security.CurrentActor;
 import com.ullas.procureiq.service.IncompleteIntakeException;
@@ -62,16 +62,16 @@ public class McpController {
         JsonNode msg;
         try {
             msg = mapper.readTree(body);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return ResponseEntity.ok(error(null, PARSE_ERROR, "Parse error"));
         }
-        if (msg == null || !msg.isObject() || !"2.0".equals(msg.path("jsonrpc").asText())
-                || !msg.path("method").isTextual()) {
+        if (msg == null || !msg.isObject() || !"2.0".equals(msg.path("jsonrpc").asString())
+                || !msg.path("method").isString()) {
             return ResponseEntity.ok(error(msg != null ? msg.get("id") : null, INVALID_REQUEST, "Invalid Request"));
         }
 
         JsonNode id = msg.get("id");
-        String method = msg.get("method").asText();
+        String method = msg.get("method").asString();
         JsonNode params = msg.path("params");
 
         // Notifications (no id) get no JSON-RPC response; the transport says 202 Accepted.
@@ -79,7 +79,7 @@ public class McpController {
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         }
 
-        log.info("MCP {}{}", method, "tools/call".equals(method) ? " " + params.path("name").asText("?") + " " + params.path("arguments") : "");
+        log.info("MCP {}{}", method, "tools/call".equals(method) ? " " + params.path("name").asString("?") + " " + params.path("arguments") : "");
         try {
             Object result = switch (method) {
                 case "initialize" -> initialize(params);
@@ -107,7 +107,7 @@ public class McpController {
     }
 
     private Map<String, Object> initialize(JsonNode params) {
-        String requested = params.path("protocolVersion").asText("");
+        String requested = params.path("protocolVersion").asString("");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("protocolVersion", SUPPORTED_PROTOCOLS.contains(requested) ? requested : LATEST_PROTOCOL);
         result.put("capabilities", Map.of("tools", Map.of("listChanged", false)));
@@ -120,7 +120,7 @@ public class McpController {
     }
 
     private Map<String, Object> callTool(JsonNode params) {
-        String name = params.path("name").asText(null);
+        String name = params.path("name").asString(null);
         if (name == null) {
             throw new McpTools.UnknownToolException("(missing name)");
         }
@@ -137,7 +137,7 @@ public class McpController {
             log.warn("MCP {}: {}", name, e.getMessage());
             return toolResult("Policy search is unavailable right now: the embedding model did not answer. "
                     + "Try again later, and do not answer the policy question from memory.", true);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

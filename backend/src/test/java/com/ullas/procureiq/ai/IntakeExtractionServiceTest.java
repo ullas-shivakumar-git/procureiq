@@ -1,6 +1,6 @@
 package com.ullas.procureiq.ai;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.domain.Category;
 import com.ullas.procureiq.domain.ExtractionSource;
 import org.junit.jupiter.api.BeforeEach;

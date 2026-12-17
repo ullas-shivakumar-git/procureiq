@@ -1,6 +1,6 @@
 package com.ullas.procureiq.mcp;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.ullas.procureiq.domain.Category;
 import com.ullas.procureiq.policy.PolicySearch;
 import com.ullas.procureiq.security.Actor;
@@ -182,7 +182,7 @@ public class McpTools {
         if (n == null || n.isNull()) {
             return null;
         }
-        String s = n.asText().strip();
+        String s = n.asString().strip();
         return s.isEmpty() ? null : s;
     }
 
@@ -195,7 +195,7 @@ public class McpTools {
             return n.asLong();
         }
         try {
-            return Long.parseLong(n.asText().strip());
+            return Long.parseLong(n.asString().strip());
         } catch (NumberFormatException e) {
             throw new ToolArgumentException(field + " must be an integer");
         }

@@ -1,1 +1,1 @@
-org.springframework.boot.env.EnvironmentPostProcessor=com.ullas.procureiq.config.JvmTimeZone
+org.springframework.boot.EnvironmentPostProcessor=com.ullas.procureiq.config.JvmTimeZone

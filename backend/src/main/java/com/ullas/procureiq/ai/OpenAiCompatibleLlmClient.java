@@ -1,6 +1,6 @@
 package com.ullas.procureiq.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.ullas.procureiq.config.ProcureIqProperties;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -121,10 +121,10 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             if (choice == null || choice.isMissingNode()) {
                 throw new LlmException("No choices in response");
             }
-            if ("length".equals(choice.path("finish_reason").asText())) {
+            if ("length".equals(choice.path("finish_reason").asString())) {
                 throw new LlmException("Model output truncated at max_tokens");
             }
-            String text = choice.path("message").path("content").asText("");
+            String text = choice.path("message").path("content").asString("");
             if (text.isBlank()) {
                 throw new LlmException("Empty model response");
             }

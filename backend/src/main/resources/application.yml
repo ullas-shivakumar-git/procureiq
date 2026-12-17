@@ -22,7 +22,7 @@ spring:
       path: /h2-console
   autoconfigure:
     # Users come from procureiq.security.users, not Spring Boot's generated default user.
-    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   mvc:
     problemdetails:
       enabled: true

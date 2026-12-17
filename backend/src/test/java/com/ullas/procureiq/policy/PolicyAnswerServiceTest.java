@@ -1,6 +1,6 @@
 package com.ullas.procureiq.policy;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.ai.LlmClient;
 import com.ullas.procureiq.ai.LlmException;
 import com.ullas.procureiq.domain.ApprovalLevel;

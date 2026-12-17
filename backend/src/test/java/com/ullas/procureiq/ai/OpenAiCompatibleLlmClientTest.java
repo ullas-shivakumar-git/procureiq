@@ -1,7 +1,7 @@
 package com.ullas.procureiq.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.ullas.procureiq.config.ProcureIqProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -77,11 +77,11 @@ class OpenAiCompatibleLlmClientTest {
         assertThat(client.complete("sys", "user")).isEqualTo("{\"quantity\":5}");
 
         JsonNode sent = new ObjectMapper().readTree(lastBody.get());
-        assertThat(sent.get("model").asText()).isEqualTo("qwen2.5:3b");
+        assertThat(sent.get("model").asString()).isEqualTo("qwen2.5:3b");
         assertThat(sent.get("temperature").asInt()).isZero();
-        assertThat(sent.at("/response_format/type").asText()).isEqualTo("json_object");
-        assertThat(sent.at("/messages/0/role").asText()).isEqualTo("system");
-        assertThat(sent.at("/messages/1/content").asText()).isEqualTo("user");
+        assertThat(sent.at("/response_format/type").asString()).isEqualTo("json_object");
+        assertThat(sent.at("/messages/0/role").asString()).isEqualTo("system");
+        assertThat(sent.at("/messages/1/content").asString()).isEqualTo("user");
         assertThat(lastAuth.get()).isNull();
     }
 

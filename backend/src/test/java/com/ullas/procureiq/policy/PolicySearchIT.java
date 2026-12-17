@@ -1,7 +1,7 @@
 package com.ullas.procureiq.policy;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.support.HashingEmbeddingClient;
 import com.ullas.procureiq.support.PostgresIT;
 import org.junit.jupiter.api.Test;
@@ -140,14 +140,14 @@ class PolicySearchIT extends PostgresIT {
                 + "\"arguments\":{\"question\":\"What is ErgoNest's late delivery penalty?\",\"doc_type\":\"contract\",\"top_k\":3}}}")
                 .andExpect(jsonPath("$.result.isError").value(false))
                 .andReturn().getResponse().getContentAsString();
-        JsonNode payload = mapper.readTree(mapper.readTree(out).at("/result/content/0/text").asText());
+        JsonNode payload = mapper.readTree(mapper.readTree(out).at("/result/content/0/text").asString());
 
         assertThat(payload.get("covered").asBoolean()).isTrue();
         assertThat(payload.get("results")).hasSize(3);
         JsonNode first = payload.get("results").get(0);
-        assertThat(first.get("title").asText()).isEqualTo("ErgoNest Furniture: supply contract");
-        assertThat(first.get("section").asText()).isEqualTo("Late delivery penalty");
-        assertThat(first.get("text").asText()).contains("1.5%");
+        assertThat(first.get("title").asString()).isEqualTo("ErgoNest Furniture: supply contract");
+        assertThat(first.get("section").asString()).isEqualTo("Late delivery penalty");
+        assertThat(first.get("text").asString()).contains("1.5%");
     }
 
     @Test

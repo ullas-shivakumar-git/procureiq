@@ -1,8 +1,8 @@
 package com.ullas.procureiq.ai;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.domain.Category;
 import com.ullas.procureiq.domain.ExtractionSource;
 import org.springframework.stereotype.Component;
@@ -175,7 +175,7 @@ public class LlmIntakeExtractor {
                 throw new IntakeValidationException("LLM output is not a JSON object");
             }
             return node;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IntakeValidationException("invalid JSON from LLM", e);
         }
     }
@@ -185,7 +185,7 @@ public class LlmIntakeExtractor {
         if (n.isMissingNode() || n.isNull()) {
             return null;
         }
-        String s = n.asText().trim();
+        String s = n.asString().trim();
         return s.isEmpty() || s.equalsIgnoreCase("null") ? null : s;
     }
 

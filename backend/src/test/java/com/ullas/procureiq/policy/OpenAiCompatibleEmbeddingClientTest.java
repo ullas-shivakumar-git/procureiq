@@ -1,7 +1,7 @@
 package com.ullas.procureiq.policy;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.ullas.procureiq.config.ProcureIqProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -62,13 +62,13 @@ class OpenAiCompatibleEmbeddingClientTest {
         assertThat(vectors.get(0)).containsExactly(1f, 0f, 0f);
         assertThat(vectors.get(1)).containsExactly(0f, 1f, 0f);
         JsonNode body = mapper.readTree(lastBody.get());
-        assertThat(body.get("model").asText()).isEqualTo("nomic-embed-text");
-        assertThat(body.get("input").get(0).asText()).isEqualTo("search_document: first");
+        assertThat(body.get("model").asString()).isEqualTo("nomic-embed-text");
+        assertThat(body.get("input").get(0).asString()).isEqualTo("search_document: first");
 
         reply = """
                 {"data":[{"index":0,"embedding":[0.5,0.5,0.0]}]}""";
         client(3, true).embedQuery("late penalty?");
-        assertThat(mapper.readTree(lastBody.get()).get("input").get(0).asText()).isEqualTo("search_query: late penalty?");
+        assertThat(mapper.readTree(lastBody.get()).get("input").get(0).asString()).isEqualTo("search_query: late penalty?");
     }
 
     @Test
@@ -76,7 +76,7 @@ class OpenAiCompatibleEmbeddingClientTest {
         reply = """
                 {"data":[{"index":0,"embedding":[1.0,0.0]}]}""";
         client(2, false).embedQuery("hello");
-        assertThat(mapper.readTree(lastBody.get()).get("input").get(0).asText()).isEqualTo("hello");
+        assertThat(mapper.readTree(lastBody.get()).get("input").get(0).asString()).isEqualTo("hello");
     }
 
     @Test

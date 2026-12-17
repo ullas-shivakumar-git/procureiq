@@ -1,8 +1,8 @@
 package com.ullas.procureiq.policy;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.ullas.procureiq.ai.LlmClient;
 import com.ullas.procureiq.ai.LlmException;
 import com.ullas.procureiq.domain.ApprovalLevel;
@@ -89,10 +89,10 @@ public class PolicyAnswerService {
         JsonNode json;
         try {
             json = mapper.readTree(stripFences(raw));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return rejected(sections, approval, "The model's answer was not valid JSON.");
         }
-        String answer = json.path("answer").asText("").strip();
+        String answer = json.path("answer").asString("").strip();
         JsonNode cited = json.path("citations");
         if (answer.isEmpty() || !cited.isArray()) {
             return rejected(sections, approval, "The model's answer was missing the answer or citations.");

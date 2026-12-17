@@ -19,7 +19,7 @@ ProcureIQ then:
 It runs with **no API key and no internet**. The UI shows an `LLM` badge when the model parsed the request and a `RULES` badge when the fallback parser did.
 
 ```
-React (Vite)  ──REST──►  Spring Boot 3.5 / Java 21  ──JPA──►  H2 (default) / Postgres + pgvector (profile, Flyway)
+React (Vite)  ──REST──►  Spring Boot 4.1 / Java 21  ──JPA──►  H2 (default) / Postgres + pgvector (profile, Flyway)
                               │
                               ├─ IntakeExtractionService ──► LlmClient (OpenAI-compatible: Ollama | OpenAI | Azure | Groq)
                               │        ├─ IntakeReconciler (rules own money/dates/cities; LLM owns item/quantity)

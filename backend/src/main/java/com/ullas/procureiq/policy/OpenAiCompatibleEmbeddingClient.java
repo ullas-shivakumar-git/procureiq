@@ -1,6 +1,6 @@
 package com.ullas.procureiq.policy;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.ullas.procureiq.config.ProcureIqProperties;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;

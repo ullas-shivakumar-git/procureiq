@@ -1,7 +1,7 @@
 package com.ullas.procureiq.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.ullas.procureiq.config.ProcureIqProperties;
 import org.junit.jupiter.api.Test;
@@ -46,8 +46,8 @@ class OllamaKeepAliveTest {
 
             assertThat(path.get()).isEqualTo("/api/generate"); // native API, not /v1
             JsonNode sent = new ObjectMapper().readTree(body.get());
-            assertThat(sent.get("model").asText()).isEqualTo(OpenAiCompatibleLlmClient.OLLAMA_DEFAULT_MODEL);
-            assertThat(sent.get("keep_alive").asText()).isEqualTo(OllamaKeepAlive.KEEP_ALIVE);
+            assertThat(sent.get("model").asString()).isEqualTo(OpenAiCompatibleLlmClient.OLLAMA_DEFAULT_MODEL);
+            assertThat(sent.get("keep_alive").asString()).isEqualTo(OllamaKeepAlive.KEEP_ALIVE);
             assertThat(sent.has("prompt")).isFalse(); // load only, no inference
         } finally {
             server.stop(0);

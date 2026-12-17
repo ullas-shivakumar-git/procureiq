@@ -58,7 +58,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(IncompleteIntakeException.class)
     ProblemDetail incomplete(IncompleteIntakeException e) {
         log.info("422: {}", e.getMessage());
-        ProblemDetail p = problem(HttpStatus.UNPROCESSABLE_ENTITY, "incomplete-intake", "Request is missing details", e.getMessage());
+        ProblemDetail p = problem(HttpStatus.UNPROCESSABLE_CONTENT, "incomplete-intake", "Request is missing details", e.getMessage());
         p.setProperty("missingFields", e.getMissingFields());
         return p;
     }

@@ -1,7 +1,7 @@
 package com.ullas.procureiq.support;
 
 import com.ullas.procureiq.policy.EmbeddingClient;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
@@ -43,11 +43,11 @@ public abstract class PostgresIT {
     private static final DockerImageName PGVECTOR =
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres");
 
-    private static PostgreSQLContainer<?> postgres;
+    private static PostgreSQLContainer postgres;
 
-    private static synchronized PostgreSQLContainer<?> postgres() {
+    private static synchronized PostgreSQLContainer postgres() {
         if (postgres == null) {
-            postgres = new PostgreSQLContainer<>(PGVECTOR);
+            postgres = new PostgreSQLContainer(PGVECTOR);
             postgres.start(); // stopped by Testcontainers' reaper when the JVM exits
         }
         return postgres;
