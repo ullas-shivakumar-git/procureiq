@@ -74,6 +74,8 @@ media/
 *.md
 !README.md
 !readme.md
+# Synthetic policy and contract documents used by policy search
+!backend/src/main/resources/policies/*.md
 docs/
 *.pdf
 *.doc
