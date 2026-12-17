@@ -12,7 +12,7 @@ ProcureIQ then:
 2. **Applies approval policy.** Policy is deterministic Java: below ₹1L is **AUTO**, ₹1L–₹10L goes to a **MANAGER**, above ₹10L goes to **FINANCE**.
 3. **Ranks suppliers.** It returns the top 3 with a reason for every point, and can fetch **live quotes in parallel** with a deadline.
 4. **Flags risks:** price above market, late-delivery risk, non-preferred supplier, missing budget.
-5. **Runs an approval workflow.** The state machine uses **optimistic locking** (`@Version`, stale actions return 409), an **audit trail** written in the same transaction, and **idempotent** creates.
+5. **Runs an approval workflow with roles.** The server decides who you are from a bearer token, never from the request body. Managers decide manager-level requests, Finance decides any, Buyers issue POs, and **nobody approves their own request**. The rules are enforced in the service layer, so REST and MCP get the same ones. The state machine uses **optimistic locking** (`@Version`, stale actions return 409), an **audit trail** written in the same transaction, and **idempotent** creates.
 6. **Exposes the same service layer to AI agents** through an **MCP endpoint** (`POST /mcp`, JSON-RPC 2.0) and an OpenAPI description.
 7. **Answers policy questions with cited sources** (Postgres mode). Retrieval-augmented search over 20 synthetic policies and supplier contracts, using pgvector embeddings and Postgres full-text search fused with Reciprocal Rank Fusion. It is available to agents as the `search_policy` MCP tool and to people as an **Ask policy** panel. When nothing is close enough, it says so instead of guessing.
 
@@ -56,7 +56,7 @@ On Windows PowerShell, use `.\mvnw.cmd spring-boot:run`.
 |---|---|
 | http://localhost:8080 | The app |
 | http://localhost:8080/swagger-ui.html | OpenAPI / Swagger UI |
-| http://localhost:8080/h2-console | DB console (JDBC URL `jdbc:h2:mem:procureiq`, user `sa`, empty password) |
+| http://localhost:8080/h2-console | DB console, only with `PROCUREIQ_H2_CONSOLE=true` (JDBC URL `jdbc:h2:mem:procureiq`, user `sa`, empty password) |
 
 ### Front-end dev mode (hot reload)
 ```bash
@@ -152,15 +152,33 @@ The Postgres tests (Flyway migrations, ingestion, the three retrieval queries, `
 
 ---
 
+## Roles and sign-in
+
+Every `/api/**` and `/mcp` call needs `Authorization: Bearer <token>`. Tokens map to a user and role in configuration (`procureiq.security.users`, overridable with `PROCUREIQ_TOKEN_*` environment variables). Keycloak or any OIDC provider could replace the token filter without touching the rules, which only see a signed-in user and role.
+
+| Demo user | Role | Token (laptop only) | May |
+|---|---|---|---|
+| asha | REQUESTER | `demo-asha-token` | raise, preview and view requests; ask policy |
+| priya | MANAGER | `demo-priya-token` | also approve or reject **manager-level** requests |
+| ravi | FINANCE | `demo-ravi-token` | also approve or reject **any** request |
+| bala | BUYER | `demo-bala-token` | also issue POs for approved requests |
+| claude | AGENT | `demo-agent-token` | raise and track requests over MCP, for a named employee; never approve |
+
+- **Nobody approves their own request**, whatever their role. The check runs in `PurchaseRequestService.transition()`, so REST, MCP and anything added later get it.
+- `actor` and `requester` in request bodies are ignored. Only an AGENT token may name the employee it acts for, and the audit trail then records "claude for asha".
+- A wrong role is 403 with problem type `.../problems/forbidden`. A missing or unknown token is 401.
+- `/mcp` rejects an unknown browser `Origin` with 403, as the MCP spec requires (DNS-rebinding protection). Command-line clients send no Origin and pass.
+- The UI's **Acting as** menu lists the demo users from `GET /api/demo/users`, which is empty unless every token is a demo token. With `PROCUREIQ_ALLOW_DEMO_TOKENS=false`, startup refuses demo tokens.
+
 ## API
 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/intake/preview` | `{text, forceRules?}` → extraction, missing fields, top-3 suppliers, policy. Nothing is saved. |
-| POST | `/api/requests` | `{text, requester, supplierId?}` + header `Idempotency-Key`. Returns 201 on create; a replay returns 200 with `Idempotent-Replayed: true`. |
+| POST | `/api/requests` | `{text, supplierId?}` + header `Idempotency-Key`. The requester is the signed-in user. Returns 201 on create; a replay returns 200 with `Idempotent-Replayed: true`. |
 | GET | `/api/requests` | List of requests (one query, `JOIN FETCH` supplier) |
 | GET | `/api/requests/{id}` | Detail |
-| POST | `/api/requests/{id}/approve` · `/reject` · `/issue-po` | `{actor, note?, expectedVersion?}`. Returns 409 on a stale version or an illegal transition. |
+| POST | `/api/requests/{id}/approve` · `/reject` · `/issue-po` | `{note?, expectedVersion?}`. 403 for the wrong role or your own request; 409 on a stale version or an illegal transition. |
 | GET | `/api/requests/{id}/audit` | Timeline |
 | GET | `/api/suppliers` · `/api/suppliers/quotes?category=&qty=` | Quotes are fetched in parallel with an 800 ms deadline |
 | GET | `/api/analytics/summary` | Spend by category, counts by status, LLM and cache stats |
@@ -175,15 +193,15 @@ Tools: `create_purchase_request(text, requester, idempotencyKey?)`, `get_request
 
 Connect Claude Code while the app is running:
 ```bash
-claude mcp add --transport http procureiq http://localhost:8080/mcp
-# then ask: "Use procureiq to raise a request for 10 office chairs in Pune within 3 weeks at 12k each, requester asha"
+claude mcp add --transport http procureiq http://localhost:8080/mcp --header "Authorization: Bearer demo-agent-token"
+# then ask: "Use procureiq to raise a request for 10 office chairs in Pune within 3 weeks at 12k each, for asha"
 # or, in Postgres mode: "What is ErgoNest's late delivery penalty?"
 ```
-For Claude Desktop, add it as a remote/HTTP MCP server, or bridge it with `npx mcp-remote http://localhost:8080/mcp`.
+For Claude Desktop, add it as a remote/HTTP MCP server with the same header, or bridge it with `npx mcp-remote http://localhost:8080/mcp --header "Authorization: Bearer demo-agent-token"`.
 
 With curl:
 ```bash
-curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
+curl -s localhost:8080/mcp -H 'Content-Type: application/json' -H 'Authorization: Bearer demo-agent-token' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_pending_approvals","arguments":{}}}'
 ```
 
@@ -198,7 +216,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
    - Submit. The drawer shows the audit trail.
    - Then click **Markers · auto** and submit. It is auto-approved by the policy engine, with the reason recorded in the audit trail.
 3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured it on 50 labelled sentences: 96% of fields with the cross-check, and the rules alone 95%."
-4. **Concurrency (45s).** Open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
+4. **Roles and concurrency (60s).** Submit the laptops request as **asha**, then switch **Acting as** to **priya (manager)** and click **Approve**. You get a 403: it is a finance-level request. Switch to **asha** and try again: still 403, because it is her own request. Then, as **ravi**, open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
 5. **Agent-facing (60s).** From Claude Code, call `create_purchase_request` over MCP, click **Refresh**, and the request appears on the board. "Same service layer, AI-consumable API. This is what I did at Visa with the remediation MCP server."
 6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and a log of the AI mistakes I caught.
 
@@ -222,7 +240,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 - **Parallel quotes.** A fixed pool plus `CompletableFuture.supplyAsync(...).completeOnTimeout(null, 800ms)`. Wall time is bounded by the deadline, not the sum of the latencies.
 
 ## What I'd do next
-Split the intake, approval and supplier services. Publish `RequestApproved` events to Kafka for a PO service, using the outbox pattern for exactly-once hand-off. Add Keycloak/JWT with role-based approvals (the MANAGER/FINANCE levels map to roles). Move the cache to Redis so it works across instances. Use structured outputs (JSON-schema-constrained decoding) and embeddings to match free-text items to catalog SKUs.
+Split the intake, approval and supplier services. Publish `RequestApproved` events to Kafka for a PO service, using the outbox pattern for exactly-once hand-off. Replace the demo tokens with Keycloak or another OIDC provider; the role rules stay as they are. Move the cache to Redis so it works across instances. Use structured outputs (JSON-schema-constrained decoding) and embeddings to match free-text items to catalog SKUs.
 
 ## Project layout
 ```
