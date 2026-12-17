@@ -87,7 +87,7 @@ python scripts/eval_extraction.py --rules    # rule parser only
 python scripts/smoke_test.py                 # 23 end-to-end API/MCP checks, including a 6-way approval race
 ```
 
-Measured on this laptop (CPU only, 13 labelled sentences; see `docs/AI_LOG.md`):
+Measured on this laptop (CPU only, 13 labelled sentences):
 
 | Extractor | Fields correct | Median latency |
 |---|---|---|
@@ -149,7 +149,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured a free 3B model at 86% alone and 100% with the cross-check on my eval set."
 4. **Concurrency (45s).** Open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
 5. **Agent-facing (60s).** From Claude Code, call `create_purchase_request` over MCP, click **Refresh**, and the request appears on the board. "Same service layer, AI-consumable API. This is what I did at Visa with the remediation MCP server."
-6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and `docs/AI_LOG.md`.
+6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and a log of the AI mistakes I caught.
 
 ---
 
@@ -177,5 +177,4 @@ Split the intake, approval and supplier services. Publish `RequestApproved` even
 ```
 backend/   Spring Boot app: domain, repo, ai, service, web, mcp, config (+ tests)
 frontend/  React + Vite UI (plain CSS)
-docs/      AI_LOG.md (how the AI-assisted build went)
 ```
