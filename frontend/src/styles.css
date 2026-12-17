@@ -359,3 +359,12 @@ tr.dropped td { color: var(--muted); font-style: italic; }
 .toast-success { color: var(--approved); }
 .toast-warn { color: var(--rules); background: var(--rules-soft); }
 .toast-error { color: var(--danger); background: var(--danger-soft); }
+
+/* ---- policy search ---- */
+.policy-panel h2 { margin: 0; }
+.policy-panel .grow { flex: 1; min-width: 0; }
+.policy-answer { margin-top: 4px; }
+.policy-answer .answer { margin: 8px 0; line-height: 1.5; }
+.policy-engine { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 4px; }
+.citations { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.cite-text { color: var(--text-2); margin-top: 2px; }

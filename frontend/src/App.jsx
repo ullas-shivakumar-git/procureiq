@@ -4,6 +4,7 @@ import IntakePanel from './components/IntakePanel.jsx'
 import RequestsBoard from './components/RequestsBoard.jsx'
 import DetailDrawer from './components/DetailDrawer.jsx'
 import AnalyticsCard from './components/AnalyticsCard.jsx'
+import PolicyPanel from './components/PolicyPanel.jsx'
 
 export default function App() {
   const [requests, setRequests] = useState([])
@@ -86,6 +87,7 @@ export default function App() {
         />
         <div className="right">
           <AnalyticsCard data={analytics} />
+          <PolicyPanel toast={toast} />
           <RequestsBoard
             requests={requests}
             onAction={onAction}

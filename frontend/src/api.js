@@ -55,6 +55,10 @@ export const api = {
 
   quotes: (category, qty) =>
     request('GET', `/api/suppliers/quotes?category=${category}&qty=${qty}`).then((r) => r.data),
+
+  policyStatus: () => request('GET', '/api/policy/status').then((r) => r.data),
+
+  askPolicy: (question) => request('POST', '/api/policy/ask', { question }).then((r) => r.data),
 }
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
