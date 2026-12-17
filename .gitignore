@@ -89,3 +89,10 @@ docs/
 *.txt
 # Python
 __pycache__/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
