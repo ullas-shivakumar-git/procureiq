@@ -17,12 +17,16 @@ CREATE TABLE policy_document (
 CREATE TABLE policy_chunk (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_id BIGINT NOT NULL REFERENCES policy_document (id) ON DELETE CASCADE,
+    doc_title   TEXT NOT NULL,                 -- copied from policy_document so the keyword index can use it
     section     TEXT NOT NULL,
     chunk_index INT  NOT NULL,
     content     TEXT NOT NULL,
     embedding   vector(768) NOT NULL,
+    -- Title and section weigh more than body text: "Techwave warranty" should rank Techwave's
+    -- warranty above every other contract's warranty section.
     content_tsv tsvector GENERATED ALWAYS AS
-                (to_tsvector('english', section || ' ' || content)) STORED,
+                (setweight(to_tsvector('english', doc_title || ' ' || section), 'A')
+                 || to_tsvector('english', content)) STORED,
     UNIQUE (document_id, chunk_index)
 );
 
