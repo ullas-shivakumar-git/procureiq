@@ -38,7 +38,7 @@ export default function RequestsBoard({ requests, onAction, onSelect, onRefresh,
             </thead>
             <tbody>
               {requests.map((r) => (
-                <tr key={r.id} onClick={() => onSelect(r.id)} className={selectedId === r.id ? 'active' : ''}>
+                <tr key={r.id} data-testid={`request-${r.id}`} onClick={() => onSelect(r.id)} className={selectedId === r.id ? 'active' : ''}>
                   <td className="muted">
                     {r.id}
                     <span className="version" title="Optimistic-lock version">v{r.version}</span>

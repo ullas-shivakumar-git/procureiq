@@ -4,7 +4,7 @@ import { api, humanize } from '../api.js'
 const SAMPLES = [
   "What is ErgoNest's late delivery penalty?",
   'Who approves a ₹12L laptop order?',
-  'What is the travel expense limit?',
+  'What is the travel expense limit for international flights?',
 ]
 
 // Ask a question about purchasing policies and supplier contracts. Answers cite the sections they
