@@ -49,7 +49,7 @@ class OpenAiCompatibleEmbeddingClientTest {
     private OpenAiCompatibleEmbeddingClient client(int dims, boolean prefixes) {
         return new OpenAiCompatibleEmbeddingClient(new ProcureIqProperties.Embedding(
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/", "nomic-embed-text", null,
-                Duration.ofSeconds(5), dims, prefixes));
+                Duration.ofSeconds(5), dims, prefixes, false));
     }
 
     @Test
@@ -80,6 +80,18 @@ class OpenAiCompatibleEmbeddingClientTest {
     }
 
     @Test
+    void asksHostedModelsForTheColumnSize() throws Exception {
+        reply = """
+                {"data":[{"index":0,"embedding":[1.0,0.0]}]}""";
+        new OpenAiCompatibleEmbeddingClient(new ProcureIqProperties.Embedding(
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "text-embedding-3-small", "key",
+                Duration.ofSeconds(5), 2, false, true)).embedQuery("hello");
+        JsonNode body = mapper.readTree(lastBody.get());
+        assertThat(body.get("dimensions").asInt()).isEqualTo(2);
+        assertThat(body.get("input").get(0).asString()).isEqualTo("hello");
+    }
+
+    @Test
     void wrongDimensionCountIsAnError() {
         reply = """
                 {"data":[{"index":0,"embedding":[1.0,0.0]}]}""";
@@ -94,7 +106,7 @@ class OpenAiCompatibleEmbeddingClientTest {
         assertThatThrownBy(() -> client(3, true).embedQuery("x")).isInstanceOf(EmbeddingException.class);
 
         OpenAiCompatibleEmbeddingClient down = new OpenAiCompatibleEmbeddingClient(new ProcureIqProperties.Embedding(
-                "http://127.0.0.1:1/v1", "nomic-embed-text", null, Duration.ofSeconds(1), 3, true));
+                "http://127.0.0.1:1/v1", "nomic-embed-text", null, Duration.ofSeconds(1), 3, true, false));
         assertThatThrownBy(() -> down.embedQuery("x")).isInstanceOf(EmbeddingException.class);
     }
 }

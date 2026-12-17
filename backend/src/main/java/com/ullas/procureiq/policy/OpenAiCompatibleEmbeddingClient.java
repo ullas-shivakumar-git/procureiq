@@ -33,6 +33,7 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     private final String model;
     private final int dimensions;
     private final boolean taskPrefixes;
+    private final boolean requestDimensions;
 
     public OpenAiCompatibleEmbeddingClient(ProcureIqProperties.Embedding config) {
         String base = config.baseUrl().endsWith("/")
@@ -41,6 +42,7 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         this.model = config.model();
         this.dimensions = config.dimensions();
         this.taskPrefixes = config.taskPrefixes();
+        this.requestDimensions = config.requestDimensions();
 
         HttpClient jdk = HttpClient.newBuilder().connectTimeout(config.timeout()).build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(jdk);
@@ -93,7 +95,9 @@ public class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
             response = http.post()
                     .uri(url)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", model, "input", inputs))
+                    .body(requestDimensions
+                            ? Map.of("model", model, "input", inputs, "dimensions", dimensions)
+                            : Map.of("model", model, "input", inputs))
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException e) {

@@ -83,6 +83,8 @@ public record ProcureIqProperties(
      *
      * @param taskPrefixes add "search_document: " / "search_query: " in front of the text, which
      *                     nomic-embed-text expects and Ollama does not add; turn off for other models
+     * @param requestDimensions send "dimensions" in the request, for models that can shorten their
+     *                     vectors (OpenAI text-embedding-3-*), so they fit the vector(768) column
      */
     public record Embedding(
             @DefaultValue("http://localhost:11434/v1") String baseUrl,
@@ -90,6 +92,7 @@ public record ProcureIqProperties(
             String apiKey,
             @DefaultValue("20s") Duration timeout,
             @DefaultValue("768") int dimensions,
-            @DefaultValue("true") boolean taskPrefixes) {
+            @DefaultValue("true") boolean taskPrefixes,
+            @DefaultValue("false") boolean requestDimensions) {
     }
 }

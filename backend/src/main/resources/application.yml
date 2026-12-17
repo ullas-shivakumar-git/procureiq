@@ -74,6 +74,8 @@ procureiq:
       timeout: 20s
       dimensions: 768
       task-prefixes: ${PROCUREIQ_EMBED_TASK_PREFIXES:true}
+      # true for OpenAI text-embedding-3-*: ask for 768 numbers so they fit the vector(768) column
+      request-dimensions: ${PROCUREIQ_EMBED_REQUEST_DIMENSIONS:false}
   security:
     # Bearer tokens per user. The demo- defaults are for a laptop only; set PROCUREIQ_TOKEN_* to real
     # secrets and PROCUREIQ_ALLOW_DEMO_TOKENS=false anywhere shared, and startup refuses demo tokens.
