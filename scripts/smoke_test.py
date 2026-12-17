@@ -108,7 +108,22 @@ def main():
     init = mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "1"}})
     check("MCP initialize", init["result"]["serverInfo"]["name"] == "procureiq")
     tools = mcp("tools/list")["result"]["tools"]
-    check("MCP lists 4 tools", len(tools) == 4)
+    names = {t["name"] for t in tools}
+    # 4 tools in H2 mode; the postgres profile adds search_policy (policy search needs pgvector).
+    check("MCP lists 4 tools, or 5 with search_policy", len(tools) == 4 or (len(tools) == 5 and "search_policy" in names),
+          ", ".join(sorted(names)))
+    if "search_policy" in names:
+        res = mcp("tools/call", {"name": "search_policy",
+                                 "arguments": {"question": "What is ErgoNest's late delivery penalty?"}})["result"]
+        found = json.loads(res["content"][0]["text"]) if not res["isError"] else {}
+        top = found.get("results", [{}])[0] if found.get("results") else {}
+        check("MCP search_policy cites ErgoNest's late delivery penalty",
+              found.get("covered") and top.get("section") == "Late delivery penalty" and "ErgoNest" in top.get("title", ""),
+              f"{top.get('title')} / {top.get('section')}" if top else res["content"][0]["text"][:120])
+        res = mcp("tools/call", {"name": "search_policy",
+                                 "arguments": {"question": "What is the travel expense limit for international flights?"}})["result"]
+        found = json.loads(res["content"][0]["text"]) if not res["isError"] else {}
+        check("MCP search_policy says travel expenses are not covered", found.get("covered") is False)
     res = mcp("tools/call", {"name": "create_purchase_request",
                              "arguments": {"text": "Need 10 office chairs for Pune in 3 weeks at 12k each", "requester": "agent"}})["result"]
     created = json.loads(res["content"][0]["text"])["request"]

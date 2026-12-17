@@ -2,8 +2,9 @@
 #   ollama pull qwen2.5:3b
 #   docker compose up --build
 #
-# With Postgres:
+# With Postgres (adds policy search; needs: ollama pull nomic-embed-text):
 #   SPRING_PROFILES_ACTIVE=postgres docker compose --profile postgres up --build
+# A volume from before the Flyway migrations holds only demo data: reset it with docker compose down -v
 #
 # Rule-based parser only:     PROCUREIQ_LLM_PROVIDER=none docker compose up
 # A hosted OpenAI-compatible API (OpenAI / Azure OpenAI / Groq / OpenRouter), via a .env file:
@@ -26,6 +27,8 @@ services:
       # the host's Ollama, seen from inside the container
       PROCUREIQ_LLM_BASE_URL: ${PROCUREIQ_LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       PROCUREIQ_LLM_TIMEOUT: ${PROCUREIQ_LLM_TIMEOUT:-30s}
+      # Policy search (postgres profile only): embeddings from the host's Ollama (ollama pull nomic-embed-text)
+      PROCUREIQ_EMBED_BASE_URL: ${PROCUREIQ_EMBED_BASE_URL:-http://host.docker.internal:11434/v1}
     extra_hosts:
       - "host.docker.internal:host-gateway" # needed on Linux; Docker Desktop defines it already
     depends_on:
