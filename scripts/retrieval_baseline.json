@@ -1,0 +1,90 @@
+{
+ "note": "Recorded 2026-12-18 on a CPU-only laptop: nomic-embed-text via Ollama, pgvector 1.0 on Postgres 16, min-similarity 0.64, 40 questions in retrieval_questions.json. Rerun: python scripts/eval_retrieval.py --json <file>.",
+ "vector": {
+  "mode": "vector",
+  "tuning": {
+   "questions": 30,
+   "recall_at_5": 0.9629629629629629,
+   "mrr": 0.9523809523809523,
+   "decline_rate": 1.0,
+   "false_decline_rate": 0.0
+  },
+  "held_out": {
+   "questions": 10,
+   "recall_at_5": 1.0,
+   "mrr": 0.8928571428571429,
+   "decline_rate": 0.3333333333333333,
+   "false_decline_rate": 0.0
+  },
+  "all": {
+   "questions": 40,
+   "recall_at_5": 0.9722222222222222,
+   "mrr": 0.9375,
+   "decline_rate": 0.8333333333333334,
+   "false_decline_rate": 0.0
+  },
+  "latency_ms": {
+   "p50": 157,
+   "p95": 267,
+   "calls": 100
+  }
+ },
+ "hybrid": {
+  "mode": "hybrid",
+  "tuning": {
+   "questions": 30,
+   "recall_at_5": 0.9259259259259259,
+   "mrr": 0.9047619047619048,
+   "decline_rate": 1.0,
+   "false_decline_rate": 0.0
+  },
+  "held_out": {
+   "questions": 10,
+   "recall_at_5": 1.0,
+   "mrr": 1.0,
+   "decline_rate": 0.3333333333333333,
+   "false_decline_rate": 0.0
+  },
+  "all": {
+   "questions": 40,
+   "recall_at_5": 0.9444444444444444,
+   "mrr": 0.9285714285714286,
+   "decline_rate": 0.8333333333333334,
+   "false_decline_rate": 0.0
+  },
+  "latency_ms": {
+   "p50": 141,
+   "p95": 266,
+   "calls": 100
+  }
+ },
+ "keyword": {
+  "mode": "keyword",
+  "tuning": {
+   "questions": 30,
+   "recall_at_5": 0.8888888888888888,
+   "mrr": 0.7579365079365079,
+   "decline_rate": 0.2222222222222222,
+   "false_decline_rate": 0.0
+  },
+  "held_out": {
+   "questions": 10,
+   "recall_at_5": 0.8888888888888888,
+   "mrr": 0.7619047619047619,
+   "decline_rate": 0.0,
+   "false_decline_rate": 0.0
+  },
+  "all": {
+   "questions": 40,
+   "recall_at_5": 0.8888888888888888,
+   "mrr": 0.7589285714285714,
+   "decline_rate": 0.16666666666666666,
+   "false_decline_rate": 0.0
+  },
+  "latency_ms": {
+   "p50": 11,
+   "p95": 32,
+   "calls": 100
+  }
+ }
+}

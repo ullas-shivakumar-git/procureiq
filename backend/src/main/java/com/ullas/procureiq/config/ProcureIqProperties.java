@@ -66,14 +66,14 @@ public record ProcureIqProperties(
      * Policy search (RAG) over the synthetic documents in resources/policies. Needs Postgres with pgvector,
      * so only the postgres profile turns it on.
      *
-     * @param mode          hybrid (vector + keyword, fused), vector or keyword; switchable for the evaluation
+     * @param mode          vector (default), hybrid (vector + keyword, fused) or keyword; switchable for the evaluation
      * @param minSimilarity below this best cosine similarity a question counts as "not covered"
      * @param ingest        background (default: the app starts at once), blocking (tests), or off
      */
     public record Rag(
             @DefaultValue("false") boolean enabled,
-            @DefaultValue("hybrid") String mode,
-            @DefaultValue("0.68") double minSimilarity,
+            @DefaultValue("vector") String mode,
+            @DefaultValue("0.64") double minSimilarity,
             @DefaultValue("background") String ingest,
             @DefaultValue Embedding embedding) {
     }

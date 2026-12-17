@@ -13,7 +13,7 @@ import java.util.Set;
 /**
  * Finds the policy and contract sections that answer a question. One SQL query per search.
  *
- * <p>Hybrid mode (the default) takes the top 20 chunks by vector similarity and the top 20 by keyword
+ * <p>Hybrid mode takes the top 20 chunks by vector similarity and the top 20 by keyword
  * rank, and merges the two lists with Reciprocal Rank Fusion: score = 1/(60 + vector rank) +
  * 1/(60 + keyword rank). RRF only looks at ranks, so it needs no tuning to mix a cosine similarity
  * (0..1) with a text rank (unbounded); 60 is the constant from the original RRF paper.

@@ -65,8 +65,16 @@ class PolicySearchIT extends PostgresIT {
     }
 
     @Test
+    void defaultModeIsVector() {
+        assertThat(retriever.mode()).isEqualTo(RagMode.VECTOR);
+        assertThat(retriever.search("What is ErgoNest's late delivery penalty?", null, 5).results().get(0).label())
+                .isEqualTo(ERGONEST_PENALTY);
+    }
+
+    @Test
     void hybridFindsTheRightSectionFirst() {
-        PolicySearchResult r = retriever.search("What is ErgoNest's late delivery penalty?", null, 5);
+        PolicySearchResult r = new PolicyRetriever(jdbc, new HashingEmbeddingClient(), RagMode.HYBRID, 0.2)
+                .search("What is ErgoNest's late delivery penalty?", null, 5);
 
         assertThat(r.covered()).isTrue();
         assertThat(r.mode()).isEqualTo(RagMode.HYBRID);
@@ -77,6 +85,7 @@ class PolicySearchIT extends PostgresIT {
 
     @Test
     void vectorAndKeywordModesUseTheirOwnQueries() {
+        // Built directly so each mode's SQL is exercised whatever the configured default is.
         var embeddings = new HashingEmbeddingClient();
         PolicySearchResult vector = new PolicyRetriever(jdbc, embeddings, RagMode.VECTOR, 0.2)
                 .search("ErgoNest late delivery penalty", null, 3);
@@ -171,7 +180,7 @@ class PolicySearchIT extends PostgresIT {
     void statusReportsTheIndex() throws Exception {
         mvc.perform(get("/api/policy/status"))
                 .andExpect(jsonPath("$.enabled").value(true))
-                .andExpect(jsonPath("$.mode").value("hybrid"))
+                .andExpect(jsonPath("$.mode").value("vector"))
                 .andExpect(jsonPath("$.documents").value(20));
     }
 }
