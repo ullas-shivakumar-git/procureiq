@@ -3,6 +3,7 @@ package com.ullas.procureiq.mcp;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ullas.procureiq.policy.EmbeddingException;
 import com.ullas.procureiq.service.IncompleteIntakeException;
 import com.ullas.procureiq.service.NotFoundException;
 import com.ullas.procureiq.service.StaleVersionException;
@@ -112,7 +113,8 @@ public class McpController {
         result.put("serverInfo", Map.of("name", "procureiq", "version", "0.1.0"));
         result.put("instructions", "ProcureIQ turns plain-language purchase requests into policy-checked "
                 + "purchase requests. Use create_purchase_request for new needs, get_request_status to follow up, "
-                + "list_pending_approvals for approvers, and recommend_suppliers to compare suppliers and quotes.");
+                + "list_pending_approvals for approvers, and recommend_suppliers to compare suppliers and quotes."
+                + (tools.hasPolicySearch() ? " Use search_policy before answering any policy or contract question." : ""));
         return result;
     }
 
@@ -130,6 +132,10 @@ public class McpController {
         } catch (McpTools.ToolArgumentException | NotFoundException | IncompleteIntakeException
                  | StaleVersionException | IllegalStateException | IllegalArgumentException e) {
             return toolResult(e.getMessage(), true);
+        } catch (EmbeddingException e) {
+            log.warn("MCP {}: {}", name, e.getMessage());
+            return toolResult("Policy search is unavailable right now: the embedding model did not answer. "
+                    + "Try again later, and do not answer the policy question from memory.", true);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }

@@ -2,14 +2,17 @@ package com.ullas.procureiq.mcp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ullas.procureiq.domain.Category;
+import com.ullas.procureiq.policy.PolicySearch;
 import com.ullas.procureiq.service.PurchaseRequestService;
 import com.ullas.procureiq.service.PurchaseRequestService.CreateCommand;
 import com.ullas.procureiq.service.QuoteService;
 import com.ullas.procureiq.service.SupplierRecommender;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,16 +39,24 @@ public class McpTools {
     private final SupplierRecommender recommender;
     private final QuoteService quotes;
     private final Clock clock;
+    /** Present only when policy search is enabled (postgres profile). */
+    private final PolicySearch policySearch;
 
-    public McpTools(PurchaseRequestService requests, SupplierRecommender recommender, QuoteService quotes, Clock clock) {
+    public McpTools(PurchaseRequestService requests, SupplierRecommender recommender, QuoteService quotes, Clock clock,
+                    ObjectProvider<PolicySearch> policySearch) {
         this.requests = requests;
         this.recommender = recommender;
         this.quotes = quotes;
         this.clock = clock;
+        this.policySearch = policySearch.getIfAvailable();
+    }
+
+    public boolean hasPolicySearch() {
+        return policySearch != null;
     }
 
     public List<ToolDefinition> definitions() {
-        return List.of(
+        List<ToolDefinition> tools = new ArrayList<>(List.of(
                 new ToolDefinition("create_purchase_request",
                         "Create a purchase request from a free-text description (item, quantity, budget, date, city). "
                                 + "Approval routing and supplier choice are applied by deterministic policy. "
@@ -67,7 +78,23 @@ public class McpTools {
                                         "category", Map.of("type", "string", "enum",
                                                 Arrays.stream(Category.values()).map(Enum::name).toList()),
                                         "quantity", prop("integer", "Number of units, > 0")),
-                                List.of("category", "quantity"))));
+                                List.of("category", "quantity")))));
+        if (policySearch != null) {
+            tools.add(new ToolDefinition("search_policy",
+                    "Search ProcureIQ Corp's purchasing policies and supplier contracts. Call this before answering "
+                            + "any question about rules, approval limits, supplier terms, penalties, warranties or payment "
+                            + "terms; do not answer those from memory. Cite the title and section of each result you use. "
+                            + "When covered is false, say the policies do not cover the question instead of guessing.",
+                    schema(Map.of(
+                                    "question", Map.of("type", "string", "maxLength", PolicySearch.MAX_QUESTION_LENGTH,
+                                            "description", "The question in plain language, e.g. 'What is ErgoNest's late delivery penalty?'"),
+                                    "doc_type", Map.of("type", "string", "enum", List.of("policy", "contract"),
+                                            "description", "Optional: only policies or only supplier contracts"),
+                                    "top_k", Map.of("type", "integer", "minimum", 1, "maximum", PolicySearch.MAX_TOP_K,
+                                            "description", "How many sections to return, default 5")),
+                            List.of("question"))));
+        }
+        return List.copyOf(tools);
     }
 
     /** @return a JSON-serialisable result */
@@ -93,6 +120,26 @@ public class McpTools {
                 Map<String, Object> out = new LinkedHashMap<>();
                 out.put("ranked", recommender.recommend(category, null, null, LocalDate.now(clock), 5));
                 out.put("quotes", quotes.quotes(category, qty));
+                yield out;
+            }
+            case "search_policy" -> {
+                if (policySearch == null) {
+                    throw new UnknownToolException(name);
+                }
+                JsonNode topK = args == null ? null : args.get("top_k");
+                var result = policySearch.search(requiredText(args, "question"), optionalText(args, "doc_type"),
+                        topK == null || topK.isNull() ? 5 : (int) requiredLong(args, "top_k"));
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("covered", result.covered());
+                out.put("results", result.results().stream().map(h -> {
+                    Map<String, Object> r = new LinkedHashMap<>();
+                    r.put("slug", h.slug());
+                    r.put("title", h.title());
+                    r.put("section", h.section());
+                    r.put("text", h.text());
+                    r.put("similarity", h.similarity());
+                    return r;
+                }).toList());
                 yield out;
             }
             default -> throw new UnknownToolException(name);

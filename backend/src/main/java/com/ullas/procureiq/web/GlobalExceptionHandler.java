@@ -1,5 +1,7 @@
 package com.ullas.procureiq.web;
 
+import com.ullas.procureiq.policy.EmbeddingException;
+import com.ullas.procureiq.policy.PolicySearchDisabledException;
 import com.ullas.procureiq.service.IncompleteIntakeException;
 import com.ullas.procureiq.service.NotFoundException;
 import com.ullas.procureiq.service.StaleVersionException;
@@ -63,6 +65,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail badRequest(IllegalArgumentException e) {
         log.info("400: {}", e.getMessage());
         return problem(HttpStatus.BAD_REQUEST, "bad-request", "Bad request", e.getMessage());
+    }
+
+    @ExceptionHandler(PolicySearchDisabledException.class)
+    ProblemDetail policySearchDisabled(PolicySearchDisabledException e) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "policy-search-disabled", "Policy search is off", e.getMessage());
+    }
+
+    @ExceptionHandler(EmbeddingException.class)
+    ProblemDetail embeddingUnavailable(EmbeddingException e) {
+        log.warn("503: {}", e.getMessage());
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "embedding-unavailable", "Policy search is unavailable",
+                "The embedding model did not answer. Check that Ollama is running with nomic-embed-text pulled.");
     }
 
     @ExceptionHandler(Exception.class)
