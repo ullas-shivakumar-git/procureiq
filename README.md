@@ -84,8 +84,8 @@ On in the `postgres` profile, off in the default H2 mode (the `search_policy` to
 
 - **Documents.** `backend/src/main/resources/policies/`: 12 supplier contracts (one per seeded supplier: delivery, late penalty, warranty, payment, exit terms) and 8 policies (approval limits, preferred suppliers, urgent purchases, software licences, furniture, returns, splitting orders, supplier onboarding). **All are synthetic, written for this demo.** A unit test checks that the approval-limits document says the same as `application.yml`, so the text and the code can't drift apart.
 - **Ingestion.** At startup, in the background: each file is hashed and skipped if unchanged, split into one chunk per `##` section (longer sections into 300-word windows with 40 words of overlap), and embedded with `nomic-embed-text` through Ollama's OpenAI-compatible `/v1/embeddings` (768 numbers per chunk, with the `search_document:` / `search_query:` prefixes the model expects). Embedding happens before the transaction opens, and each document's rows are replaced in one transaction. If Ollama is down, the app still starts and keeps what is stored. First run on this laptop: 20 documents in 36 s; later runs about 0.1 s.
-- **Retrieval.** One SQL query takes the top 20 chunks by cosine similarity and the top 20 by full-text rank, and merges them with Reciprocal Rank Fusion. Keywords are ORed, and amounts are rewritten to one spelling first ("₹10L", "Rs 10,00,000" → "10 lakh"), because Postgres reads "10L" and "10,00,000" as different tokens. There is no vector index on purpose: the 124 chunks are scanned exactly in milliseconds, and an HNSW index pays off only at tens of thousands of chunks. `PROCUREIQ_RAG_MODE=keyword|vector|hybrid` switches the retriever for comparison.
-- **"Not covered".** Decided on the best cosine similarity, never on the fused score, which only reflects rank. The cut-off (`PROCUREIQ_RAG_MIN_SIMILARITY`, now 0.68) is provisional, chosen from a handful of probe questions: on-topic questions scored 0.71–0.90 and off-topic ones 0.52–0.66.
+- **Retrieval.** The default (`vector`) ranks chunks by cosine similarity in one SQL query. `hybrid` takes the top 20 by cosine similarity and the top 20 by full-text rank, and merges them with Reciprocal Rank Fusion. It is kept as an option because it did not beat vector search on the evaluation below. Keywords are ORed, and amounts are rewritten to one spelling first ("₹10L", "Rs 10,00,000" → "10 lakh"), because Postgres reads "10L" and "10,00,000" as different tokens. There is no vector index on purpose: the 124 chunks are scanned exactly in milliseconds, and an HNSW index pays off only at tens of thousands of chunks. `PROCUREIQ_RAG_MODE=keyword|vector|hybrid` switches the retriever for comparison.
+- **"Not covered".** Decided on the best cosine similarity, never on a fused score, which only reflects rank. The cut-off (`PROCUREIQ_RAG_MIN_SIMILARITY`, 0.64) was chosen on the 30 tuning questions. It was the only value that got all 30 right: the highest off-topic question scored 0.632 and the lowest answerable one 0.649. That margin is thin, and the held-out set shows it (see below).
 - **Answers.** `POST /api/policy/ask` sends the numbered sections to the LLM, which must reply with the numbers it used. Java rejects the whole answer if it cites a number that wasn't sent. For a question with an amount, `PolicyEngine` computes the approval level and the model is given that result. Left to itself, `qwen2.5:3b` routed a 12 lakh order to a manager instead of finance. With the LLM off, the panel shows the matching sections without a written answer.
 
 
@@ -119,6 +119,26 @@ Measured on this laptop (CPU only, 13 labelled sentences):
 | **qwen2.5:3b + rules cross-check** | **55/55 (100%)** | ~6 s |
 
 The set is small and I wrote it myself, so treat it as a regression check, not a benchmark.
+
+### Measure policy search
+With the app running in the postgres profile:
+```bash
+python scripts/eval_retrieval.py                 # scores the mode the app runs in (PROCUREIQ_RAG_MODE)
+python scripts/eval_retrieval.py --sweep         # with PROCUREIQ_RAG_MIN_SIMILARITY=0: choose the not-covered cut-off
+```
+`scripts/retrieval_questions.json` holds 40 labelled questions, committed before any tuning: 20 answered by one section, 8 that need two, and 12 the documents don't cover. 30 are for tuning and 10 are held out. Labels are `slug#section`, which survive re-ingestion.
+
+Measured on this laptop (CPU only, `nomic-embed-text`, cut-off 0.64, all 40 questions; latency is 100 calls after warm-up, embedding included):
+
+| Mode | Recall@5 | MRR | Decline rate (12 uncovered) | False declines (28 answerable) | p95 latency |
+|---|---|---|---|---|---|
+| Keyword only | 88.9% | 0.759 | 16.7% | 0% | 32 ms |
+| **Vector only** (default) | **97.2%** | **0.938** | 83.3% | 0% | 267 ms |
+| Hybrid (RRF) | 94.4% | 0.929 | 83.3% | 0% | 266 ms |
+
+- **Hybrid did not beat vector,** so vector is the default. The gap is one labelled section out of 36, well within noise for a set this size. Keyword-only is fast but ranks worse, and it can't tell "not covered" at all.
+- **Held out (10 questions):** vector found every labelled section (Recall@5 100%, MRR 0.893) and wrongly declined nothing, but declined only 1 of the 3 uncovered questions. So the "not covered" cut-off is the weak spot: it is tuned on 9 off-topic questions and doesn't generalise well.
+- **Caveats:** 40 questions over 20 documents I wrote myself, so retrieval is easier than on real contracts. Treat these as regression numbers with their sample size, not a benchmark. CI reruns the evaluation on every push and fails if Recall@5 drops more than 5 points below `scripts/retrieval_baseline.json`.
 
 ### Tests
 ```bash
