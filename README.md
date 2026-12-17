@@ -14,11 +14,12 @@ ProcureIQ then:
 4. **Flags risks:** price above market, late-delivery risk, non-preferred supplier, missing budget.
 5. **Runs an approval workflow.** The state machine uses **optimistic locking** (`@Version`, stale actions return 409), an **audit trail** written in the same transaction, and **idempotent** creates.
 6. **Exposes the same service layer to AI agents** through an **MCP endpoint** (`POST /mcp`, JSON-RPC 2.0) and an OpenAPI description.
+7. **Answers policy questions with cited sources** (Postgres mode). Retrieval-augmented search over 20 synthetic policies and supplier contracts, using pgvector embeddings and Postgres full-text search fused with Reciprocal Rank Fusion. It is available to agents as the `search_policy` MCP tool and to people as an **Ask policy** panel. When nothing is close enough, it says so instead of guessing.
 
 It runs with **no API key and no internet**. The UI shows an `LLM` badge when the model parsed the request and a `RULES` badge when the fallback parser did.
 
 ```
-React (Vite)  ──REST──►  Spring Boot 3.3 / Java 21  ──JPA──►  H2 (default) / Postgres (profile)
+React (Vite)  ──REST──►  Spring Boot 3.5 / Java 21  ──JPA──►  H2 (default) / Postgres + pgvector (profile, Flyway)
                               │
                               ├─ IntakeExtractionService ──► LlmClient (OpenAI-compatible: Ollama | OpenAI | Azure | Groq)
                               │        ├─ IntakeReconciler (rules own money/dates/cities; LLM owns item/quantity)
@@ -26,6 +27,8 @@ React (Vite)  ──REST──►  Spring Boot 3.3 / Java 21  ──JPA──►
                               ├─ SupplierRecommender + QuoteService (ExecutorService + CompletableFuture fan-out)
                               ├─ PolicyEngine (deterministic rules)
                               ├─ PurchaseRequestService (transactions, state machine, audit, idempotency)
+                              ├─ PolicyRetriever (pgvector + full-text, RRF) ◄── PolicyIngestor ◄── EmbeddingClient (nomic-embed-text)
+                              │        └─ PolicyAnswerService (LLM answer, citations checked in Java, amounts via PolicyEngine)
                               └─ McpController (JSON-RPC 2.0) ── same services, agent-facing
 ```
 
@@ -38,6 +41,7 @@ React (Vite)  ──REST──►  Spring Boot 3.3 / Java 21  ──JPA──►
 - Node 18+, needed only to rebuild the UI.
 - Maven isn't needed; the project ships `./mvnw`.
 - For the LLM: [Ollama](https://ollama.com) and `ollama pull qwen2.5:3b` (1.9 GB, free). Without it, the app still works on the rule parser.
+- For policy search: Docker (for Postgres with pgvector) and `ollama pull nomic-embed-text` (274 MB, free).
 
 ### One command (UI + API on :8080)
 
@@ -64,9 +68,26 @@ cd frontend && npm run dev                          # http://localhost:5173, pro
 The container uses the host's Ollama through `host.docker.internal`.
 ```bash
 docker compose up --build                                                   # H2
-SPRING_PROFILES_ACTIVE=postgres docker compose --profile postgres up --build # Postgres 16
+SPRING_PROFILES_ACTIVE=postgres docker compose --profile postgres up --build # Postgres 16 + pgvector, policy search on
 docker compose down                                                         # stop (add -v to drop Postgres data)
 ```
+Flyway now owns the Postgres schema. A Postgres volume from before that holds only demo data and has no migration history, so reset it once with `docker compose --profile postgres down -v`.
+
+To run the app from the jar against Compose's Postgres instead:
+```bash
+docker compose --profile postgres up -d postgres
+cd backend && SPRING_PROFILES_ACTIVE=postgres ./mvnw spring-boot:run
+```
+
+### Policy search (RAG)
+On in the `postgres` profile, off in the default H2 mode (the `search_policy` tool is then not listed).
+
+- **Documents.** `backend/src/main/resources/policies/`: 12 supplier contracts (one per seeded supplier: delivery, late penalty, warranty, payment, exit terms) and 8 policies (approval limits, preferred suppliers, urgent purchases, software licences, furniture, returns, splitting orders, supplier onboarding). **All are synthetic, written for this demo.** A unit test checks that the approval-limits document says the same as `application.yml`, so the text and the code can't drift apart.
+- **Ingestion.** At startup, in the background: each file is hashed and skipped if unchanged, split into one chunk per `##` section (longer sections into 300-word windows with 40 words of overlap), and embedded with `nomic-embed-text` through Ollama's OpenAI-compatible `/v1/embeddings` (768 numbers per chunk, with the `search_document:` / `search_query:` prefixes the model expects). Embedding happens before the transaction opens, and each document's rows are replaced in one transaction. If Ollama is down, the app still starts and keeps what is stored. First run on this laptop: 20 documents in 36 s; later runs about 0.1 s.
+- **Retrieval.** One SQL query takes the top 20 chunks by cosine similarity and the top 20 by full-text rank, and merges them with Reciprocal Rank Fusion. Keywords are ORed, and amounts are rewritten to one spelling first ("₹10L", "Rs 10,00,000" → "10 lakh"), because Postgres reads "10L" and "10,00,000" as different tokens. There is no vector index on purpose: the 124 chunks are scanned exactly in milliseconds, and an HNSW index pays off only at tens of thousands of chunks. `PROCUREIQ_RAG_MODE=keyword|vector|hybrid` switches the retriever for comparison.
+- **"Not covered".** Decided on the best cosine similarity, never on the fused score, which only reflects rank. The cut-off (`PROCUREIQ_RAG_MIN_SIMILARITY`, now 0.68) is provisional, chosen from a handful of probe questions: on-topic questions scored 0.71–0.90 and off-topic ones 0.52–0.66.
+- **Answers.** `POST /api/policy/ask` sends the numbered sections to the LLM, which must reply with the numbers it used. Java rejects the whole answer if it cites a number that wasn't sent. For a question with an amount, `PolicyEngine` computes the approval level and the model is given that result. Left to itself, `qwen2.5:3b` routed a 12 lakh order to a manager instead of finance. With the LLM off, the panel shows the matching sections without a written answer.
+
 
 ### LLM settings
 The default is **`ollama`**, a free local model with no key. Override it with environment variables, or put them in `.env` for Docker:
@@ -101,8 +122,9 @@ The set is small and I wrote it myself, so treat it as a regression check, not a
 
 ### Tests
 ```bash
-cd backend && ./mvnw test      # 87 tests: unit + Spring Boot integration (H2). Tests pin provider=none, so no model is needed.
+cd backend && ./mvnw test      # 133 tests: unit + Spring Boot integration. Tests pin provider=none, so no model is needed.
 ```
+The Postgres tests (Flyway migrations, ingestion, the three retrieval queries, `search_policy`, `/api/policy/ask`) run on the `pgvector/pgvector:pg16` image with Testcontainers, using a word-hashing stand-in for the embedding model. Without Docker they are skipped and the rest still run. CI runs all of them on every push.
 
 ---
 
@@ -118,17 +140,20 @@ cd backend && ./mvnw test      # 87 tests: unit + Spring Boot integration (H2). 
 | GET | `/api/requests/{id}/audit` | Timeline |
 | GET | `/api/suppliers` · `/api/suppliers/quotes?category=&qty=` | Quotes are fetched in parallel with an 800 ms deadline |
 | GET | `/api/analytics/summary` | Spend by category, counts by status, LLM and cache stats |
+| POST | `/api/policy/ask` | `{question}` → `{covered, answer, citations[], approval}`. 503 in H2 mode or when the embedding model is down. |
+| GET | `/api/policy/status` | Whether policy search is on, its mode, and how many documents and sections are indexed |
 | POST | `/mcp` | MCP: `initialize`, `ping`, `tools/list`, `tools/call` |
 
 Errors are RFC 7807 `application/problem+json`, with stable `type` URIs such as `.../problems/stale-version` or `.../problems/incomplete-intake`. An agent can branch on the type without parsing the message.
 
 ### MCP (agent-facing)
-Tools: `create_purchase_request(text, requester, idempotencyKey?)`, `get_request_status(id)`, `list_pending_approvals()`, `recommend_suppliers(category, quantity)`.
+Tools: `create_purchase_request(text, requester, idempotencyKey?)`, `get_request_status(id)`, `list_pending_approvals()`, `recommend_suppliers(category, quantity)`, and in Postgres mode `search_policy(question, doc_type?, top_k?)` → `{covered, results[{slug, title, section, text, similarity}]}`. Its description tells the agent to call it before answering any rule, limit or contract question, to cite title and section, and to say the policies don't cover it when `covered` is false.
 
 Connect Claude Code while the app is running:
 ```bash
 claude mcp add --transport http procureiq http://localhost:8080/mcp
 # then ask: "Use procureiq to raise a request for 10 office chairs in Pune within 3 weeks at 12k each, requester asha"
+# or, in Postgres mode: "What is ErgoNest's late delivery penalty?"
 ```
 For Claude Desktop, add it as a remote/HTTP MCP server, or bridge it with `npx mcp-remote http://localhost:8080/mcp`.
 
@@ -177,6 +202,8 @@ Split the intake, approval and supplier services. Publish `RequestApproved` even
 
 ## Project layout
 ```
-backend/   Spring Boot app: domain, repo, ai, service, web, mcp, config (+ tests)
+backend/   Spring Boot app: domain, repo, ai, service, policy, web, mcp, config (+ tests)
+           resources/policies (synthetic documents) · resources/db/migration (Flyway, Postgres only)
 frontend/  React + Vite UI (plain CSS)
+scripts/   smoke test and evaluation scripts (standard-library Python)
 ```
