@@ -52,3 +52,17 @@ procureiq:
   quotes:
     timeout: 800ms
     pool-size: 8
+  rag:
+    # Policy search (RAG) needs Postgres with pgvector, so it is off here and on in application-postgres.yml.
+    enabled: false
+    mode: ${PROCUREIQ_RAG_MODE:hybrid}             # hybrid | vector | keyword
+    min-similarity: ${PROCUREIQ_RAG_MIN_SIMILARITY:0.55}
+    ingest: background                            # background | blocking | off
+    embedding:
+      # free local model via Ollama's OpenAI-compatible API: ollama pull nomic-embed-text
+      base-url: ${PROCUREIQ_EMBED_BASE_URL:http://localhost:11434/v1}
+      model: ${PROCUREIQ_EMBED_MODEL:nomic-embed-text}
+      api-key: ${PROCUREIQ_EMBED_API_KEY:}
+      timeout: 20s
+      dimensions: 768
+      task-prefixes: ${PROCUREIQ_EMBED_TASK_PREFIXES:true}

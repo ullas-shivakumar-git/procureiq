@@ -23,7 +23,8 @@ class PolicyEngineTest {
             new ProcureIqProperties.Llm("none", null, null, null, Duration.ofSeconds(10), 400, true),
             new ProcureIqProperties.Policy(new BigDecimal("100000"), new BigDecimal("1000000"), new BigDecimal("1.2")),
             new ProcureIqProperties.Cache(200),
-            new ProcureIqProperties.Quotes(Duration.ofMillis(800), 8));
+            new ProcureIqProperties.Quotes(Duration.ofMillis(800), 8),
+            null);
 
     private final PolicyEngine engine = new PolicyEngine(PROPS);
 

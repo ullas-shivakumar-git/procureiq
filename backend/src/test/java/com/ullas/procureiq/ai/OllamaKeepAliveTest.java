@@ -22,7 +22,8 @@ class OllamaKeepAliveTest {
                 new ProcureIqProperties.Llm(provider, null, null, baseUrl, Duration.ofSeconds(5), 400, true),
                 new ProcureIqProperties.Policy(new BigDecimal("100000"), new BigDecimal("1000000"), new BigDecimal("1.2")),
                 new ProcureIqProperties.Cache(200),
-                new ProcureIqProperties.Quotes(Duration.ofMillis(800), 8));
+                new ProcureIqProperties.Quotes(Duration.ofMillis(800), 8),
+                null);
     }
 
     @Test

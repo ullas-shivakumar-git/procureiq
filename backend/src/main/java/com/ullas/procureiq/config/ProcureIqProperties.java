@@ -11,7 +11,8 @@ public record ProcureIqProperties(
         @DefaultValue Llm llm,
         @DefaultValue Policy policy,
         @DefaultValue Cache cache,
-        @DefaultValue Quotes quotes) {
+        @DefaultValue Quotes quotes,
+        @DefaultValue Rag rag) {
 
     /**
      * @param provider  none | ollama | openai. Both LLM providers speak the OpenAI /chat/completions API:
@@ -59,5 +60,36 @@ public record ProcureIqProperties(
     public record Quotes(
             @DefaultValue("800ms") Duration timeout,
             @DefaultValue("8") int poolSize) {
+    }
+
+    /**
+     * Policy search (RAG) over the synthetic documents in resources/policies. Needs Postgres with pgvector,
+     * so only the postgres profile turns it on.
+     *
+     * @param mode          hybrid (vector + keyword, fused), vector or keyword; switchable for the evaluation
+     * @param minSimilarity below this best cosine similarity a question counts as "not covered"
+     * @param ingest        background (default: the app starts at once), blocking (tests), or off
+     */
+    public record Rag(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("hybrid") String mode,
+            @DefaultValue("0.55") double minSimilarity,
+            @DefaultValue("background") String ingest,
+            @DefaultValue Embedding embedding) {
+    }
+
+    /**
+     * Any OpenAI-compatible /embeddings endpoint. The default is nomic-embed-text on the local Ollama.
+     *
+     * @param taskPrefixes add "search_document: " / "search_query: " in front of the text, which
+     *                     nomic-embed-text expects and Ollama does not add; turn off for other models
+     */
+    public record Embedding(
+            @DefaultValue("http://localhost:11434/v1") String baseUrl,
+            @DefaultValue("nomic-embed-text") String model,
+            String apiKey,
+            @DefaultValue("20s") Duration timeout,
+            @DefaultValue("768") int dimensions,
+            @DefaultValue("true") boolean taskPrefixes) {
     }
 }
