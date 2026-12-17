@@ -110,5 +110,8 @@ class PolicyAnswerServiceTest {
 
         assertThat(a.approval().level()).isEqualTo(ApprovalLevel.MANAGER);
         assertThat(a.approval().explanation()).contains("₹4,80,000").contains("manager approval");
+        // The model is told the engine's result instead of working it out, and sees the amount as words.
+        assertThat(sentToModel.get()).contains("Approval engine result: A total of ₹4,80,000 needs manager approval")
+                .contains("<question>Who approves a 4.8 lakh chair order?</question>");
     }
 }
