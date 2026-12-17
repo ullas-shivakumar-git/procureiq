@@ -8,6 +8,8 @@ backend/target/
 # Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
 # Vite build output is copied into the JAR at build time
 backend/src/main/resources/static/
 
@@ -85,3 +87,5 @@ docs/
 *.xls
 *.xlsx
 *.txt
+# Python
+__pycache__/
