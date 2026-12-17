@@ -3,6 +3,12 @@ spring:
     url: jdbc:postgresql://${PROCUREIQ_DB_HOST:localhost}:5432/procureiq
     username: ${PROCUREIQ_DB_USER:procureiq}
     password: ${PROCUREIQ_DB_PASSWORD:procureiq}
+  # Flyway owns the schema (db/migration); Hibernate only checks that the entities match it.
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
   h2:
     console:
       enabled: false
