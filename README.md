@@ -1,5 +1,7 @@
 # ProcureIQ: AI procurement intake copilot
 
+[![CI](https://github.com/ullas-shivakumar-git/procureiq/actions/workflows/ci.yml/badge.svg)](https://github.com/ullas-shivakumar-git/procureiq/actions/workflows/ci.yml)
+
 ProcureIQ turns a plain-language purchase request into a policy-checked, auditable purchase request, and exposes the same workflow to AI agents over MCP. A requester writes what they need:
 
 > *Need 25 laptops for new joiners in Bangalore by 15 Oct, budget around 20 lakh*
