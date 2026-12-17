@@ -142,6 +142,85 @@ class McpControllerIT {
                 .andExpect(status().isOk());
     }
 
+    // ---- 2026-07-28 ------------------------------------------------------------------------------
+
+    static final String V = McpController.MODERN_PROTOCOL;
+
+    /** A 2026-07-28 request: version in params._meta, headers matching the body. */
+    private ResultActions modern(String method, String name, String paramsJson) throws Exception {
+        String meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"" + V + "\"}";
+        String params = paramsJson == null ? "{" + meta + "}" : "{" + meta + "," + paramsJson + "}";
+        var req = post("/mcp").header("Authorization", AGENT).header("MCP-Protocol-Version", V)
+                .header("Mcp-Method", method).contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":" + params + "}");
+        if (name != null) {
+            req = req.header("Mcp-Name", name);
+        }
+        return mvc.perform(req);
+    }
+
+    @Test
+    void modernDiscoverReplacesInitialize() throws Exception {
+        modern("server/discover", null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.resultType").value("complete"))
+                .andExpect(jsonPath("$.result.supportedVersions[0]").value(V))
+                .andExpect(jsonPath("$.result.supportedVersions", hasItem("2025-06-18")))
+                .andExpect(jsonPath("$.result.capabilities.tools").exists())
+                .andExpect(jsonPath("$.result._meta['io.modelcontextprotocol/serverInfo'].name").value("procureiq"));
+        // initialize and ping are gone in this revision: unknown method is HTTP 404 with -32601
+        modern("initialize", null, null).andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value(-32601));
+        modern("ping", null, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void modernToolsListCarriesResultTypeAndCachingHints() throws Exception {
+        modern("tools/list", null, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.resultType").value("complete"))
+                .andExpect(jsonPath("$.result.tools", hasSize(4)))
+                .andExpect(jsonPath("$.result.ttlMs").value(300000))
+                .andExpect(jsonPath("$.result.cacheScope").value("public"));
+    }
+
+    @Test
+    void modernToolsCallNeedsAMatchingMcpNameHeader() throws Exception {
+        String args = "\"name\":\"list_pending_approvals\",\"arguments\":{}";
+        modern("tools/call", "list_pending_approvals", args)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.resultType").value("complete"))
+                .andExpect(jsonPath("$.result.isError").value(false));
+        modern("tools/call", null, args).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value(-32020));
+        modern("tools/call", "recommend_suppliers", args).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value(-32020));
+    }
+
+    @Test
+    void modernHeadersMustMatchTheBody() throws Exception {
+        String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":"
+                + "{\"io.modelcontextprotocol/protocolVersion\":\"" + V + "\"}}}";
+        // Mcp-Method says something else
+        mvc.perform(post("/mcp").header("Authorization", AGENT).header("MCP-Protocol-Version", V)
+                        .header("Mcp-Method", "tools/call").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value(-32020));
+        // version header missing
+        mvc.perform(post("/mcp").header("Authorization", AGENT).header("Mcp-Method", "tools/list")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value(-32020));
+    }
+
+    @Test
+    void unsupportedVersionListsTheSupportedOnes() throws Exception {
+        String body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":"
+                + "{\"io.modelcontextprotocol/protocolVersion\":\"1900-01-01\"}}}";
+        mvc.perform(post("/mcp").header("Authorization", AGENT).header("MCP-Protocol-Version", "1900-01-01")
+                        .header("Mcp-Method", "tools/list").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value(-32022))
+                .andExpect(jsonPath("$.error.data.requested").value("1900-01-01"))
+                .andExpect(jsonPath("$.error.data.supported[0]").value(V));
+    }
+
     @Test
     void approvalIsNotATool() throws Exception {
         rpc("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}")
