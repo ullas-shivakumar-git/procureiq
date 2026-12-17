@@ -17,7 +17,8 @@ spring:
     enabled: false
   h2:
     console:
-      enabled: true
+      # Off unless asked for: PROCUREIQ_H2_CONSOLE=true on a laptop.
+      enabled: ${PROCUREIQ_H2_CONSOLE:false}
       path: /h2-console
   autoconfigure:
     # Users come from procureiq.security.users, not Spring Boot's generated default user.
