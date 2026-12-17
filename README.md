@@ -184,11 +184,19 @@ Every `/api/**` and `/mcp` call needs `Authorization: Bearer <token>`. Tokens ma
 | GET | `/api/analytics/summary` | Spend by category, counts by status, LLM and cache stats |
 | POST | `/api/policy/ask` | `{question}` → `{covered, answer, citations[], approval}`. 503 in H2 mode or when the embedding model is down. |
 | GET | `/api/policy/status` | Whether policy search is on, its mode, and how many documents and sections are indexed |
-| POST | `/mcp` | MCP: `initialize`, `ping`, `tools/list`, `tools/call` |
+| POST | `/mcp` | MCP 2026-07-28: `server/discover`, `tools/list`, `tools/call`. Older clients (2025-06-18, 2025-03-26, 2024-11-05): `initialize`, `ping`, `tools/list`, `tools/call` |
 
 Errors are RFC 7807 `application/problem+json`, with stable `type` URIs such as `.../problems/stale-version` or `.../problems/incomplete-intake`. An agent can branch on the type without parsing the message.
 
 ### MCP (agent-facing)
+**Protocol versions.** One endpoint serves both eras, chosen per request. A request whose `params._meta` carries `io.modelcontextprotocol/protocolVersion: 2026-07-28` gets the stateless revision:
+- There is no handshake; `server/discover` describes the server.
+- `MCP-Protocol-Version`, `Mcp-Method` and, on `tools/call`, `Mcp-Name` must match the body. A mismatch is 400 with code -32020.
+- Every result carries `resultType: "complete"`, and `tools/list` adds `ttlMs` and `cacheScope`.
+- An unknown method is 404 with -32601. An unsupported version is 400 with -32022 and the list of supported versions.
+
+Anything else gets the `initialize` flow, unchanged, so current clients keep working.
+
 Tools: `create_purchase_request(text, requester, idempotencyKey?)`, `get_request_status(id)`, `list_pending_approvals()`, `recommend_suppliers(category, quantity)`, and in Postgres mode `search_policy(question, doc_type?, top_k?)` → `{covered, results[{slug, title, section, text, similarity}]}`. Its description tells the agent to call it before answering any rule, limit or contract question, to cite title and section, and to say the policies don't cover it when `covered` is false.
 
 Connect Claude Code while the app is running:
