@@ -56,7 +56,8 @@ procureiq:
     # Policy search (RAG) needs Postgres with pgvector, so it is off here and on in application-postgres.yml.
     enabled: false
     mode: ${PROCUREIQ_RAG_MODE:hybrid}             # hybrid | vector | keyword
-    min-similarity: ${PROCUREIQ_RAG_MIN_SIMILARITY:0.55}
+    # below this best cosine similarity a question is 'not covered'; provisional, tuned by scripts/eval_retrieval.py
+    min-similarity: ${PROCUREIQ_RAG_MIN_SIMILARITY:0.68}
     ingest: background                            # background | blocking | off
     embedding:
       # free local model via Ollama's OpenAI-compatible API: ollama pull nomic-embed-text

@@ -73,7 +73,7 @@ public record ProcureIqProperties(
     public record Rag(
             @DefaultValue("false") boolean enabled,
             @DefaultValue("hybrid") String mode,
-            @DefaultValue("0.55") double minSimilarity,
+            @DefaultValue("0.68") double minSimilarity,
             @DefaultValue("background") String ingest,
             @DefaultValue Embedding embedding) {
     }
