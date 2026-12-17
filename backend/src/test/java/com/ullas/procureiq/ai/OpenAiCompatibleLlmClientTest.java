@@ -134,7 +134,7 @@ class OpenAiCompatibleLlmClientTest {
     @Test
     void keepsAzureApiVersionQuery() {
         assertThat(OpenAiCompatibleLlmClient.chatCompletionsUrl(
-                "https://zycus.openai.azure.com/openai/deployments/gpt4o?api-version=2024-10-21"))
-                .isEqualTo("https://zycus.openai.azure.com/openai/deployments/gpt4o/chat/completions?api-version=2024-10-21");
+                "https://example.openai.azure.com/openai/deployments/gpt4o?api-version=2024-10-21"))
+                .isEqualTo("https://example.openai.azure.com/openai/deployments/gpt4o/chat/completions?api-version=2024-10-21");
     }
 }

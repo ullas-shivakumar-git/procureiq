@@ -17,7 +17,7 @@ import java.util.Map;
  * <ul>
  *   <li>Ollama (provider=ollama): a free model running locally, no API key</li>
  *   <li>OpenAI, Groq, OpenRouter and similar hosted APIs (provider=openai + key)</li>
- *   <li>Azure OpenAI, which Zycus uses: base-url is the deployment URL with ?api-version=..., and the key
+ *   <li>Azure OpenAI: base-url is the deployment URL with ?api-version=..., and the key
  *       goes in the "api-key" header instead of a bearer token</li>
  * </ul>
  */
