@@ -12,3 +12,7 @@ spring:
   h2:
     console:
       enabled: false
+
+procureiq:
+  rag:
+    enabled: ${PROCUREIQ_RAG_ENABLED:true}
