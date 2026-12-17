@@ -16,11 +16,15 @@ import uuid
 URL = "http://localhost:8080"
 results = []
 
+# Demo bearer tokens (application.yml). The server decides who acts from the token, not from the body.
+ASHA, PRIYA, RAVI, BALA, AGENT = (f"demo-{n}-token" for n in ("asha", "priya", "ravi", "bala", "agent"))
 
-def call(method, path, body=None, headers=None):
+
+def call(method, path, body=None, headers=None, token=ASHA):
     data = None if body is None else json.dumps(body).encode("utf-8")
+    auth = {"Authorization": f"Bearer {token}"} if token else {}
     req = urllib.request.Request(URL + path, data=data, method=method,
-                                 headers={"Content-Type": "application/json; charset=utf-8", **(headers or {})})
+                                 headers={"Content-Type": "application/json; charset=utf-8", **auth, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             text = r.read().decode("utf-8")
@@ -36,7 +40,7 @@ def check(name, ok, detail=""):
 
 
 def mcp(method, params=None, id_=1):
-    return call("POST", "/mcp", {"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}})[2]
+    return call("POST", "/mcp", {"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}}, token=AGENT)[2]
 
 
 def main():
@@ -45,7 +49,7 @@ def main():
     ap.add_argument("--url", default=URL)
     URL = ap.parse_args().url
 
-    s, _, body = call("GET", "/")
+    s, _, body = call("GET", "/", token=None)
     check("UI is served", s == 200 and "ProcureIQ" in str(body))
     s, _, _ = call("GET", "/v3/api-docs")
     check("OpenAPI docs", s == 200)
@@ -59,46 +63,52 @@ def main():
           and len(p["suppliers"]) == 3, f"source={p['extraction']['source']}")
 
     key = str(uuid.uuid4())
-    s, _, r = call("POST", "/api/requests", {"text": laptops, "requester": "smoke"}, {"Idempotency-Key": key})
+    s, _, r = call("POST", "/api/requests", {"text": laptops}, {"Idempotency-Key": key})
     check("create -> 201 PENDING_APPROVAL", s == 201 and r["status"] == "PENDING_APPROVAL")
     rid, v0 = r["id"], r["version"]
-    s, h, r2 = call("POST", "/api/requests", {"text": laptops, "requester": "smoke"}, {"Idempotency-Key": key})
+    s, h, r2 = call("POST", "/api/requests", {"text": laptops}, {"Idempotency-Key": key})
     check("idempotent replay -> 200, same id", s == 200 and r2["id"] == rid and h.get("Idempotent-Replayed") == "true")
 
-    s, _, a = call("POST", f"/api/requests/{rid}/approve", {"actor": "fin", "expectedVersion": v0})
-    check("approve with current version", s == 200 and a["status"] == "APPROVED")
-    s, _, prob = call("POST", f"/api/requests/{rid}/issue-po", {"actor": "buyer", "expectedVersion": v0})
+    s, _, prob = call("POST", f"/api/requests/{rid}/approve", {"expectedVersion": v0}, token=PRIYA)
+    check("manager on a finance-level request -> 403", s == 403 and prob["type"].endswith("/forbidden"))
+    s, _, prob = call("POST", f"/api/requests/{rid}/approve", {"actor": "ravi", "expectedVersion": v0}, token=ASHA)
+    check("approving your own request -> 403 (body 'actor' ignored)", s == 403)
+    s, _, a = call("POST", f"/api/requests/{rid}/approve", {"expectedVersion": v0}, token=RAVI)
+    check("finance approves with current version", s == 200 and a["status"] == "APPROVED")
+    s, _, prob = call("POST", f"/api/requests/{rid}/issue-po", {"expectedVersion": v0}, token=BALA)
     check("stale version -> 409 problem+json", s == 409 and prob["type"].endswith("/stale-version"))
-    s, _, po = call("POST", f"/api/requests/{rid}/issue-po", {"actor": "buyer", "expectedVersion": a["version"]})
-    check("issue PO", s == 200 and po["status"] == "PO_ISSUED")
-    s, _, prob = call("POST", f"/api/requests/{rid}/reject", {"actor": "x"})
+    s, _, po = call("POST", f"/api/requests/{rid}/issue-po", {"expectedVersion": a["version"]}, token=BALA)
+    check("buyer issues PO", s == 200 and po["status"] == "PO_ISSUED")
+    s, _, prob = call("POST", f"/api/requests/{rid}/reject", {}, token=RAVI)
     check("illegal transition -> 409", s == 409 and prob["type"].endswith("/invalid-transition"))
     s, _, audit = call("GET", f"/api/requests/{rid}/audit")
     check("audit trail has 3 events", s == 200 and [e["toStatus"] for e in audit] == ["PENDING_APPROVAL", "APPROVED", "PO_ISSUED"])
 
-    s, _, m = call("POST", "/api/requests", {"text": "20 whiteboard markers for the Chennai office next week at 60 each", "requester": "smoke"})
+    s, _, m = call("POST", "/api/requests", {"text": "20 whiteboard markers for the Chennai office next week at 60 each"})
     check("small request auto-approved at 1200", s == 201 and m["status"] == "APPROVED" and m["approvalLevel"] == "AUTO"
           and float(m["totalAmount"]) == 1200, f"total={m.get('totalAmount')}")
 
-    s, _, prob = call("POST", "/api/requests", {"text": "please help", "requester": "smoke"})
+    s, _, prob = call("POST", "/api/requests", {"text": "please help"})
     check("incomplete text -> 422 with missingFields", s == 422 and "missingFields" in prob)
     s, _, _ = call("POST", "/api/intake/preview", {"text": " "})
     check("blank text -> 400", s == 400)
     s, _, _ = call("GET", "/api/requests/999999")
     check("unknown id -> 404", s == 404)
+    s, _, _ = call("GET", "/api/requests", token=None)
+    check("no token -> 401", s == 401)
 
     s, _, q = call("GET", "/api/suppliers/quotes?category=IT_HARDWARE&qty=25")
     check("parallel quotes under deadline", s == 200 and q["elapsedMs"] < 1500 and len(q["quotes"]) + len(q["timedOut"]) == 3,
           f"{len(q['quotes'])} quotes, {len(q['timedOut'])} dropped, {q['elapsedMs']} ms")
 
     # Race: 6 concurrent approvals of the same version over HTTP -> exactly one wins.
-    s, _, c = call("POST", "/api/requests", {"text": "Order 40 office chairs for the Pune office within 3 weeks, around 12,000 each", "requester": "smoke"})
+    s, _, c = call("POST", "/api/requests", {"text": "Order 40 office chairs for the Pune office within 3 weeks, around 12,000 each"})
     statuses = []
     barrier = threading.Barrier(6)
 
     def approve(i):
         barrier.wait()
-        statuses.append(call("POST", f"/api/requests/{c['id']}/approve", {"actor": f"m{i}", "expectedVersion": c["version"]})[0])
+        statuses.append(call("POST", f"/api/requests/{c['id']}/approve", {"expectedVersion": c["version"]}, token=PRIYA)[0])
 
     threads = [threading.Thread(target=approve, args=(i,)) for i in range(6)]
     [t.start() for t in threads]
@@ -125,11 +135,13 @@ def main():
         found = json.loads(res["content"][0]["text"]) if not res["isError"] else {}
         check("MCP search_policy says travel expenses are not covered", found.get("covered") is False)
     res = mcp("tools/call", {"name": "create_purchase_request",
-                             "arguments": {"text": "Need 10 office chairs for Pune in 3 weeks at 12k each", "requester": "agent"}})["result"]
+                             "arguments": {"text": "Need 10 office chairs for Pune in 3 weeks at 12k each", "requester": "asha"}})["result"]
     created = json.loads(res["content"][0]["text"])["request"]
     check("MCP create_purchase_request", not res["isError"] and created["approvalLevel"] == "MANAGER")
     res = mcp("tools/call", {"name": "get_request_status", "arguments": {"id": created["id"]}})["result"]
-    check("MCP get_request_status", not res["isError"] and json.loads(res["content"][0]["text"])["request"]["id"] == created["id"])
+    st = json.loads(res["content"][0]["text"]) if not res["isError"] else {}
+    check("MCP get_request_status, audit says 'claude for asha'",
+          st.get("request", {}).get("id") == created["id"] and st["audit"][0]["actor"] == "claude for asha")
     res = mcp("tools/call", {"name": "get_request_status", "arguments": {"id": 424242}})["result"]
     check("MCP tool error is a result the model can read", res["isError"])
 
