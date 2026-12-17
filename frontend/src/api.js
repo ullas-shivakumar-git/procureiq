@@ -12,11 +12,21 @@ export class ApiError extends Error {
 const TAG = '%c[ProcureIQ]'
 const STYLE = 'color:#4f46e5;font-weight:600'
 
+// The bearer token of the user picked in "Acting as". The server decides who you are from it.
+let token = null
+export const setToken = (t) => {
+  token = t
+}
+
 async function request(method, path, body, headers = {}) {
   const started = performance.now()
   const res = await fetch(path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   const text = await res.text()
@@ -55,6 +65,8 @@ export const api = {
 
   quotes: (category, qty) =>
     request('GET', `/api/suppliers/quotes?category=${category}&qty=${qty}`).then((r) => r.data),
+
+  demoUsers: () => request('GET', '/api/demo/users').then((r) => r.data),
 
   policyStatus: () => request('GET', '/api/policy/status').then((r) => r.data),
 

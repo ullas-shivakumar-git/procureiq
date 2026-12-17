@@ -17,10 +17,9 @@ const FIELDS = [
   ['location', 'Location'],
 ]
 
-export default function IntakePanel({ onCreated, toast }) {
+export default function IntakePanel({ onCreated, toast, actor }) {
   const [text, setText] = useState('')
   const [forceRules, setForceRules] = useState(false)
-  const [requester, setRequester] = useState('asha')
   const [preview, setPreview] = useState(null)
   const [supplierId, setSupplierId] = useState(null)
   const [idemKey, setIdemKey] = useState(null)
@@ -48,7 +47,7 @@ export default function IntakePanel({ onCreated, toast }) {
   const submit = async () => {
     setSubmitting(true)
     try {
-      const { request, replayed } = await api.create({ text, requester, supplierId, forceRules }, idemKey)
+      const { request, replayed } = await api.create({ text, supplierId, forceRules }, idemKey)
       toast(
         replayed
           ? `Already submitted as #${request.id}`
@@ -203,11 +202,8 @@ export default function IntakePanel({ onCreated, toast }) {
           {quotes && <QuotesTable quotes={quotes} />}
 
           <div className="row between submit-row">
-            <label className="inline">
-              <span className="muted small">Requester</span>
-              <input value={requester} onChange={(e) => setRequester(e.target.value)} />
-            </label>
-            <button className="btn primary" disabled={!preview.actionable || submitting || !requester.trim()} onClick={submit}>
+            <span className="muted small">Requester: <b>{actor?.name ?? '—'}</b> (the signed-in user)</span>
+            <button className="btn primary" disabled={!preview.actionable || submitting || !actor} onClick={submit}>
               {submitting ? 'Submitting…' : 'Submit request'}
             </button>
           </div>

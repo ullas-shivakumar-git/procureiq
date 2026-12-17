@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api } from './api.js'
+import { api, setToken } from './api.js'
 import IntakePanel from './components/IntakePanel.jsx'
 import RequestsBoard from './components/RequestsBoard.jsx'
 import DetailDrawer from './components/DetailDrawer.jsx'
@@ -11,7 +11,8 @@ export default function App() {
   const [analytics, setAnalytics] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [busyId, setBusyId] = useState(null)
-  const [actor, setActor] = useState('manager.priya')
+  const [users, setUsers] = useState([])
+  const [actor, setActor] = useState(null) // { name, role, token }
   const [toasts, setToasts] = useState([])
   const toastSeq = useRef(0)
 
@@ -33,17 +34,39 @@ export default function App() {
     }
   }, [toast])
 
+  // Demo users come from the server (only while demo tokens are configured). Start as the requester.
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    api.demoUsers()
+      .then((list) => {
+        setUsers(list)
+        const first = list.find((u) => u.role === 'REQUESTER') ?? list[0]
+        if (first) {
+          setToken(first.token)
+          setActor(first)
+        }
+      })
+      .catch((e) => toast(`Could not load demo users: ${e.message}`, 'error'))
+  }, [toast])
+
+  useEffect(() => {
+    if (actor) refresh()
+  }, [actor, refresh])
+
+  const switchUser = (name) => {
+    const u = users.find((x) => x.name === name)
+    setToken(u.token)
+    setActor(u)
+  }
 
   const onAction = async (request, action, label) => {
     setBusyId(request.id)
     try {
-      await api.action(request.id, action, { actor, expectedVersion: request.version })
-      toast(`#${request.id}: ${label} done`, 'success')
+      await api.action(request.id, action, { expectedVersion: request.version })
+      toast(`#${request.id}: ${label} done by ${actor.name}`, 'success')
     } catch (e) {
-      if (e.status === 409 && e.problem?.type?.endsWith('/stale-version')) {
+      if (e.status === 403) {
+        toast(`Not allowed: ${e.message}`, 'warn')
+      } else if (e.status === 409 && e.problem?.type?.endsWith('/stale-version')) {
         toast(`#${request.id} was updated by someone else. Refreshed; check it and try again.`, 'warn')
       } else if (e.status === 409) {
         toast(`#${request.id}: ${e.message}`, 'warn')
@@ -69,9 +92,13 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-right">
-          <label className="inline">
+          <label className="inline" title="Each demo user has a bearer token; the server decides the role from it">
             <span className="muted small">Acting as</span>
-            <input value={actor} onChange={(e) => setActor(e.target.value)} />
+            <select value={actor?.name ?? ''} onChange={(e) => switchUser(e.target.value)} disabled={!users.length}>
+              {users.map((u) => (
+                <option key={u.name} value={u.name}>{u.name} · {u.role.toLowerCase()}</option>
+              ))}
+            </select>
           </label>
           <a className="btn ghost small" href="/swagger-ui.html" target="_blank" rel="noreferrer">API docs</a>
         </div>
@@ -80,6 +107,7 @@ export default function App() {
       <main className="layout">
         <IntakePanel
           toast={toast}
+          actor={actor}
           onCreated={(id) => {
             refresh()
             setSelectedId(id)
@@ -87,7 +115,7 @@ export default function App() {
         />
         <div className="right">
           <AnalyticsCard data={analytics} />
-          <PolicyPanel toast={toast} />
+          {actor && <PolicyPanel toast={toast} key={actor.name} />}
           <RequestsBoard
             requests={requests}
             onAction={onAction}
