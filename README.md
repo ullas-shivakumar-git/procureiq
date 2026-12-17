@@ -110,15 +110,19 @@ python scripts/eval_extraction.py --rules    # rule parser only
 python scripts/smoke_test.py                 # 23 end-to-end API/MCP checks, including a 6-way approval race
 ```
 
-Measured on this laptop (CPU only, 13 labelled sentences):
+Measured on this laptop (CPU only) on **50 labelled sentences, 201 fields**: the original 13, plus 37 added later and committed before any run (Hinglish, typos, two items in one request, requests with no quantity, more units and number words):
 
 | Extractor | Fields correct | Median latency |
 |---|---|---|
-| Rules only | 53/55 (96%): misses "twenty five" and "ergonomic seating" | ~25 ms |
-| qwen2.5:3b alone (first run, before the cross-check) | 38/44 (86%): date arithmetic, crore conversion, categories | ~6 s |
-| **qwen2.5:3b + rules cross-check** | **55/55 (100%)** | ~6 s |
+| Rules only | 190/201 (95%) | ~20 ms |
+| **qwen2.5:3b + rules cross-check** | **192/201 (96%)**; the LLM answered 42/50, and 8 fell back to rules | ~11 s |
 
-The set is small and I wrote it myself, so treat it as a regression check, not a benchmark.
+What it still gets wrong:
+- The 3B model invents `quantity: 1` when a request gives no quantity (3 of 5 such sentences).
+- It keeps the typo "Chenai" as a city, because the rule parser only owns cities it can spell, and in the same sentence it read 100 reams as 350.
+- When the model's answer fails validation and the rules take over, number words are lost: "twenty five" became 20 and "fifteen" became nothing.
+
+On the first 13 sentences, the cross-check had scored 55/55 (100%) and the model alone 38/44 (86%). The bigger set is the honest number. I wrote all 50 sentences myself, so treat this as a regression check with its sample size, not a benchmark.
 
 ### Measure policy search
 With the app running in the postgres profile:
@@ -193,7 +197,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
    - Click **Live quotes**: quotes come back in parallel and slow suppliers are dropped at 800 ms.
    - Submit. The drawer shows the audit trail.
    - Then click **Markers · auto** and submit. It is auto-approved by the policy engine, with the reason recorded in the audit trail.
-3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured a free 3B model at 86% alone and 100% with the cross-check on my eval set."
+3. **Guardrail (45s).** Tick **Force rule-based parser** and analyze the same text. The `RULES` badge appears and the result is the same. Then stop Ollama (or run with `PROCUREIQ_LLM_PROVIDER=none`); the app keeps working. "The LLM is an input parser, not the decision maker. Its output is validated, cross-checked by deterministic parsers, and it can't invent a budget. I measured it on 50 labelled sentences: 96% of fields with the cross-check, and the rules alone 95%."
 4. **Concurrency (45s).** Open the app in two tabs and click **Approve** on the same request in both. The second tab gets a 409 toast: "updated by someone else, refreshed". Explain `@Version` plus `expectedVersion`.
 5. **Agent-facing (60s).** From Claude Code, call `create_purchase_request` over MCP, click **Refresh**, and the request appears on the board. "Same service layer, AI-consumable API. This is what I did at Visa with the remediation MCP server."
 6. **Close (30s).** Cover what's next (below) and how it was built: Claude CLI, phase by phase, tests with every phase, a commit per phase, and a log of the AI mistakes I caught.
@@ -218,7 +222,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 - **Parallel quotes.** A fixed pool plus `CompletableFuture.supplyAsync(...).completeOnTimeout(null, 800ms)`. Wall time is bounded by the deadline, not the sum of the latencies.
 
 ## What I'd do next
-Split the intake, approval and supplier services. Publish `RequestApproved` events to Kafka for a PO service, using the outbox pattern for exactly-once hand-off. Add Keycloak/JWT with role-based approvals (the MANAGER/FINANCE levels map to roles). Move the cache to Redis so it works across instances. Use structured outputs (JSON-schema-constrained decoding) and embeddings to match free-text items to catalog SKUs. Build an evaluation set of about 50 labelled intake sentences to measure extraction accuracy per prompt version.
+Split the intake, approval and supplier services. Publish `RequestApproved` events to Kafka for a PO service, using the outbox pattern for exactly-once hand-off. Add Keycloak/JWT with role-based approvals (the MANAGER/FINANCE levels map to roles). Move the cache to Redis so it works across instances. Use structured outputs (JSON-schema-constrained decoding) and embeddings to match free-text items to catalog SKUs.
 
 ## Project layout
 ```
