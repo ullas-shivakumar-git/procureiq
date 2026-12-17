@@ -1,6 +1,6 @@
 # ProcureIQ: AI procurement intake copilot
 
-A small version of Zycus's **Merlin Intake**. A requester writes what they need in plain language:
+ProcureIQ turns a plain-language purchase request into a policy-checked, auditable purchase request, and exposes the same workflow to AI agents over MCP. A requester writes what they need:
 
 > *Need 25 laptops for new joiners in Bangalore by 15 Oct, budget around 20 lakh*
 
@@ -99,7 +99,7 @@ The set is small and I wrote it myself, so treat it as a regression check, not a
 
 ### Tests
 ```bash
-cd backend && ./mvnw test      # 85 tests: unit + Spring Boot integration (H2). Tests pin provider=none, so no model is needed.
+cd backend && ./mvnw test      # 87 tests: unit + Spring Boot integration (H2). Tests pin provider=none, so no model is needed.
 ```
 
 ---
@@ -140,7 +140,7 @@ curl -s localhost:8080/mcp -H 'Content-Type: application/json' \
 
 ## 5-minute demo script
 
-1. **Context (30s).** "Merlin Intake turns requests into procurement actions. This is a small version that shows how I build an AI feature properly in Java."
+1. **Context (30s).** "ProcureIQ turns free-text requests into procurement actions. It shows how I build an AI feature properly in Java."
 2. **Happy path (90s).** Click the **Laptops · ₹20L** chip.
    - The preview shows the extracted fields, the `LLM` badge (or `RULES`), ₹20,00,000 routed to **FINANCE**, and the top 3 suppliers with reasons. Northstar carries a **Late delivery risk** flag.
    - Click **Live quotes**: quotes come back in parallel and slow suppliers are dropped at 800 ms.
@@ -177,5 +177,5 @@ Split the intake, approval and supplier services. Publish `RequestApproved` even
 ```
 backend/   Spring Boot app: domain, repo, ai, service, web, mcp, config (+ tests)
 frontend/  React + Vite UI (plain CSS)
-docs/      PLAN.md (spec) · AI_LOG.md (how the AI-assisted build went)
+docs/      AI_LOG.md (how the AI-assisted build went)
 ```
