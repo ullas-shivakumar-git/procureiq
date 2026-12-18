@@ -150,7 +150,29 @@ cd backend && ./mvnw test      # 133 tests: unit + Spring Boot integration. Test
 ```
 The Postgres tests (Flyway migrations, ingestion, the three retrieval queries, `search_policy`, `/api/policy/ask`) run on the `pgvector/pgvector:pg16` image with Testcontainers, using a word-hashing stand-in for the embedding model. Without Docker they are skipped and the rest still run. CI runs all of them on every push.
 
+UI tests (Playwright, 8 tests: preview, submit, manager approval, wrong-role 403, self-approval 403, a stale tab's 409, a cited policy answer, a declined off-topic question), against a running app:
+```bash
+cd frontend && npx playwright install chromium && npm run e2e   # E2E_BASE_URL defaults to http://localhost:8080
+```
+The two policy tests skip themselves in H2 mode. CI runs all 8 in Postgres mode with the LLM off.
+
 ---
+
+### AWS demo (Terraform, not applied)
+`infra/aws/` describes a short-lived demo deployment: ECS Fargate for the app, RDS for PostgreSQL 16 (with pgvector) for data, an Application Load Balancer, and Secrets Manager for the database password, the API keys and random bearer tokens per user. The task runs with `PROCUREIQ_ALLOW_DEMO_TOKENS=false`, so it refuses to start with a `demo-` token. Ollama needs its own machine, so the cloud stack uses hosted OpenAI-compatible APIs: a chat model, and `text-embedding-3-small` asked for 768 dimensions to fit the `vector(768)` column. Retrieval scores above were measured with `nomic-embed-text`, so rerun `scripts/eval_retrieval.py` against a cloud deployment before quoting numbers for it.
+
+```bash
+cd infra/aws
+cp terraform.tfvars.example terraform.tfvars        # API keys and your IP; git-ignored
+terraform init && terraform apply                    # creates the stack, including an empty ECR repository
+# build and push the image (from the repo root):
+aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin <ecr_repository_url host>
+docker build -t <ecr_repository_url>:latest . && docker push <ecr_repository_url>:latest
+aws ecs update-service --cluster procureiq --service procureiq --force-new-deployment --region ap-south-1
+terraform output tokens_command                      # how to read the users' tokens
+terraform destroy                                    # tear it all down after recording the demo
+```
+Check current prices in the AWS Pricing Calculator before applying: Fargate, RDS, the load balancer and Secrets Manager all bill by the hour or month. Without `certificate_arn`, bearer tokens travel over plain HTTP, so keep `allowed_cidrs` to your own IP.
 
 ## Roles and sign-in
 
@@ -252,6 +274,7 @@ Split the intake, approval and supplier services. Publish `RequestApproved` even
 
 ## Project layout
 ```
+infra/aws/ Terraform for an AWS demo deployment (ECS Fargate, RDS, ALB)
 backend/   Spring Boot app: domain, repo, ai, service, policy, web, mcp, config (+ tests)
            resources/policies (synthetic documents) · resources/db/migration (Flyway, Postgres only)
 frontend/  React + Vite UI (plain CSS)
